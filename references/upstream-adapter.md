@@ -32,6 +32,16 @@ CLI验收未通过返回3；输入或操作拒绝返回2。
 
 已复现的十类/十一类快照不兼容在写入前拒绝；保留原始字段，等待上游兼容构建，不在适配层伪造观测。
 
+## 局部直连节点的编译限制
+
+v1.17.0 的 `sch compose` 会拒绝没有真实命名标记的线树，即使物理脚都已直连且已填 `wires[].net`。
+遇到 `does not reach a named wire tree`，先独立检查目标引脚是否确实在同一棵线树。
+确认符合 [G6 的局部直连条件](../extras/schematic-verified-layout/references/drawing-grammar.md#g6-电源轨与标签语义-检查审阅)后，保持候选无标记。
+在已获现场授权的任务中，核对上游能否通过受保护的 typed 导线操作（如 `schematic.wire.create`）落图，
+并完成原有几何、逐脚网络/NC 对账、原生 DRC、保存重开和原生导图审阅。
+`bridge-check` 的 ORPHAN 提示需用实际物理线树和网表核实。
+当前路径无法完整核验时，保留错误与无标记候选，将受影响的写入标记为 `unsupported/incomplete`。
+
 ## v1.17.0 联合分组与已接线修订的离线证据
 
 2026-11-17 使用实际 easyeda-agent v1.17.0 运行 `sch compose schema`、`sch compose` 和
@@ -49,7 +59,7 @@ CLI验收未通过返回3；输入或操作拒绝返回2。
   原核心与外围也通过导线连接。编译保留器件、库身份、net/NC 与成员归属，输出实际外框数为 1。
   `MAIN` 导线同时进入 computed layout、`schematic.wire.create` 和最终 `expectSchematic.drawing`，
   最终 ownership 保留该联合分组的全部成员。
-- 每棵物理线树需要真实命名标记。仅填写 `wires[].net` 会被拒绝，错误包含
+- 此版编译器对每棵物理线树检验命名标记。仅填写 `wires[].net` 会被拒绝，错误包含
   `does not reach a named wire tree`。正例对每棵线树设置一个 `net_port_bi` 标记，保留跨核心主导线。
   将主路径断开后仅靠同名标签保持电气命名的情况仍需 ESO 的主路径物理审计拒绝。
 

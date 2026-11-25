@@ -146,6 +146,57 @@ def joint_drawing_fixture():
 
 @unittest.skipUnless(os.environ.get("EASYEDA_BIN"), "set EASYEDA_BIN to test actual upstream offline compiler")
 class UpstreamCLITests(unittest.TestCase):
+    def test_related_modules_fit_together_only_with_clear_sheet_geometry(self):
+        def box(min_x, min_y, max_x, max_y):
+            return {"minX": min_x, "minY": min_y, "maxX": max_x, "maxY": max_y}
+
+        source = {"schemaVersion": 1, "netPolicies": {"CLOCK": "module_port"},
+                  "components": [], "zones": []}
+        for zone_id, ref, title in [("core", "U1", "Controller"), ("acq", "U2", "Acquisition")]:
+            source["components"].append({
+                "id": zone_id,
+                "measurement": {
+                    "designator": ref, "x": 0, "y": 0, "rotation": 0, "mirror": False,
+                    "bbox": box(-40, -30, 40, 30),
+                    "pins": [{"number": "1", "x": -60, "y": 0, "net": "CLOCK"}],
+                },
+            })
+            source["zones"].append({
+                "id": zone_id, "title": title, "coreComponentId": zone_id, "componentIds": [zone_id],
+            })
+        source["zones"][1]["placement"] = {"samePageAs": "core", "preferAdjacent": True}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            adapter = EasyEDA(os.environ["EASYEDA_BIN"], root / "receipts")
+            dump(root / "zones.json", source)
+            adapter.run(["sch", "layout-plan", "--zones", "--from", root / "zones.json",
+                         "--out", root / "local-layout.json"], json_output=False)
+            layout = load(root / "local-layout.json")
+            layout["sheet"] = {"bounds": box(0, 0, 560, 250), "border": box(10, 10, 550, 240),
+                               "padding": 10, "gap": 20, "keepouts": []}
+            dump(root / "clear.json", layout)
+            adapter.run(["sch", "layout-sheet-plan", "--from", root / "clear.json",
+                         "--out", root / "one-page.json"], json_output=False)
+            pages = load(root / "one-page.json")["pages"]
+            self.assertEqual([[z["id"] for z in page["zones"]] for page in pages], [["core", "acq"]])
+            for planned, local in zip(pages[0]["zones"], layout["zones"]):
+                self.assertEqual(planned["layout"], local["layout"])
+                self.assertEqual(planned["frame"], local["frame"])
+
+            layout["sheet"]["keepouts"] = [box(315, 15, 536, 234)]
+            dump(root / "blocked.json", layout)
+            with self.assertRaisesRegex(Refused, "same-page group beginning with zone core"):
+                adapter.run(["sch", "layout-sheet-plan", "--from", root / "blocked.json",
+                             "--out", root / "blocked-pages.json"], json_output=False)
+            self.assertFalse((root / "blocked-pages.json").exists())
+
+            del layout["zones"][1]["placement"]
+            dump(root / "split.json", layout)
+            adapter.run(["sch", "layout-sheet-plan", "--from", root / "split.json",
+                         "--out", root / "two-pages.json"], json_output=False)
+            pages = load(root / "two-pages.json")["pages"]
+            self.assertEqual([[z["id"] for z in page["zones"]] for page in pages], [["core"], ["acq"]])
+
     def compile_fixture(self, root, source, before, *, preserve_instances=False, restoration=None):
         dump(root / "source.json", source)
         dump(root / "before.json", before)
