@@ -1,0 +1,3 @@
+interface:
+  display_name: "原理图选型"
+  short_description: "按实际工况筛选器件，优先核对立创销量、常用程度、报价与库存"
