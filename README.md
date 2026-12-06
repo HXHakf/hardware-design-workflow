@@ -1,14 +1,18 @@
-<div align="center">
-
 # EasyEDA Schematic Orchestrator
 
-**面向嘉立创 EDA 专业版的 AI 原理图绘制工作流**
+把功能需求整理成可确认的电路方案，在嘉立创 EDA 专业版完成绘图、保存重开和连接回读。
+
+[快速安装](#快速安装) · [现场样例](#现场样例与图面复核) · [文档导航](#文档导航)
+
+![从需求到证据交付的工作流](assets/readme/hero.svg)
+
+## NPN 低侧开关 · 原生原理图
+
+[![已完成连接回读的 NPN 低侧开关原生图纸](docs/images/npn-low-side-native.png)](docs/images/README.md#npn-低侧开关)
+
+历史 EDA 样例已完成连接回读，电气性能待验证。
 
 [![CI](https://github.com/HXHakf/easyeda-schematic-orchestrator/actions/workflows/tests.yml/badge.svg)](https://github.com/HXHakf/easyeda-schematic-orchestrator/actions/workflows/tests.yml) [![Version](https://img.shields.io/badge/version-0.7.1-2563eb)](docs/VALIDATION.md) [![Python](https://img.shields.io/badge/Python-%E2%89%A53.10-3776ab?logo=python&logoColor=white)](pyproject.toml) [![License](https://img.shields.io/badge/license-MIT-64748b)](LICENSE)
-
-[快速安装](#快速安装) · [开始设计](#开始设计) · [常用元件知识库](#常用元件知识库) · [现场样例](#现场样例与图面复核) · [文档导航](#文档导航)
-
-</div>
 
 宿主 AI 负责理解需求、查阅资料和设计审阅，Python 执行确定性校验，
 [easyeda-agent](https://github.com/zhoushoujianwork/easyeda-agent) 提供 CLI、daemon 与 EDA Agent Connector 绘图能力。
