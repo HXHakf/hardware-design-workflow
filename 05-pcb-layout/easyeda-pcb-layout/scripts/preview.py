@@ -1,0 +1,80 @@
+"""Create a local interactive layout and its matching writeback model."""
+import argparse
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from board_model import project_from_dump
+from inspection import drc_view, track_view
+from render_planner import render
+
+
+def make_preview(board_path, constraints_path, destination, native_3d=None, routes=None, drc_run=None, fab_run=None):
+    if destination.exists():
+        raise FileExistsError(f"输出目录已存在，请另选新目录：{destination}")
+    board_bytes = board_path.read_bytes()
+    board = json.loads(board_bytes)
+    constraints = json.loads(constraints_path.read_text(encoding="utf-8")) if constraints_path else None
+    project = project_from_dump(board, constraints)
+    assembly = None
+    if native_3d is not None:
+        from native_assembly import from_export
+        assembly = from_export(native_3d, board, project)
+    title = (board.get("capture") or {}).get("projectName") or project["name"]
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=destination.parent) as scratch:
+        result = Path(scratch) / "preview"
+        result.mkdir()
+        review = None
+        if routes is not None:
+            from route_review import make_review
+            review = make_review(result / "routes", board_bytes, board, project, routes)
+        inspection = {"source": project["source"], **track_view(board)}
+        if fab_run is not None:
+            from fab_preflight import evaluate
+            page = result / "manufacturing.html"
+            report = evaluate(fab_run, board, review_out=page)
+            if not page.is_file():
+                raise ValueError("制造文件未通过来源核验：" + "；".join(report["gerber"]["issues"]))
+            inspection["silkGraphicsStatus"] = report["silkGraphics"]["status"]
+        if drc_run is not None:
+            from capture_drc import read_run
+            report, raw = read_run(drc_run, board)
+            (result / "drc.json").write_bytes(raw)
+            inspection["drc"] = drc_view(board, report)
+        html = render({**project, "name": title}, assembly=assembly, review=review, inspection=inspection)
+        (result / "project.json").write_text(json.dumps(project, ensure_ascii=False, indent=2,
+                                                        allow_nan=False), encoding="utf-8")
+        (result / "layout.html").write_text(html, encoding="utf-8")
+        result.rename(destination)
+    return destination / "layout.html"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--board", type=Path, required=True, help="原生 PCB dump JSON")
+    parser.add_argument("--constraints", type=Path, help="可选的机械及外围件关联约束")
+    parser.add_argument("--native-3d", type=Path, help="同一已保存 PCB 的原生 OBJ 导出目录")
+    parser.add_argument("--routes", type=Path, help="要进行离线求解和复验的焊盘对需求 JSON 数组")
+    parser.add_argument("--drc-run", type=Path, help="capture_drc.py 生成的同版原生 DRC 目录")
+    parser.add_argument("--fab-run", type=Path, help="同版 fab_preflight 采集目录，生成可定位丝印的制造审阅页")
+    parser.add_argument("--out", type=Path, required=True, help="新的预览目录")
+    args = parser.parse_args()
+    try:
+        print(make_preview(args.board, args.constraints, args.out, args.native_3d, args.routes, args.drc_run,
+                           args.fab_run).resolve())
+        if args.routes:
+            review = json.loads((args.out / "routes" / "review.json").read_bytes())
+            print(f"局部布线复核 {review['status']}，报告位于 {args.out / 'routes' / 'review.json'}")
+            if review["status"] != "pass":
+                parser.exit(1)
+    except (KeyError, ValueError, OSError) as error:
+        parser.exit(1, f"预览生成失败：{error}\n")
+    except ModuleNotFoundError as error:
+        if not args.fab_run or error.name != "gerbonara":
+            raise
+        parser.exit(1, "读取制造文件需要 requirements-fab.txt 中的 Gerbonara。\n")
+
+
+if __name__ == "__main__":
+    main()

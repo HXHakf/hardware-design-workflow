@@ -1,0 +1,53 @@
+:root{color-scheme:light;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:#1b3036;background:#f4f6f5}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:1580px;padding:clamp(16px,3vw,48px)}
+header,main,footer,.toolbar,.caption,.verdict,.sides,.zoom,.layer{display:flex}
+header{align-items:end;justify-content:space-between;gap:16px;margin-bottom:24px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(26px,3vw,40px);letter-spacing:-.05em;font-weight:680;line-height:1.18}
+.source{font-size:.84rem;font-weight:600;color:#43736d;margin-bottom:8px}
+.verdict{align-items:end;flex-direction:column;gap:4px;color:#58676d;font-size:.85rem}
+#verdict{font-size:1rem;color:#276157}
+#verdict.blocked{color:#9b4b1e}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,300px);gap:18px;align-items:start}
+.workbench,.panel{background:#fff;border:1px solid #cfdbd8;border-radius:12px;overflow:hidden}
+.toolbar,.caption{align-items:center;gap:12px;padding:12px 16px}
+.toolbar{min-height:58px}
+.caption{justify-content:space-between;font-size:.8rem;color:#53686a;flex-wrap:wrap}
+button,select{font:inherit;color:inherit}
+button{border:1px solid #cbd6d5;border-radius:6px;min-height:34px;padding:4px 12px;background:#fff;cursor:pointer}
+button:hover{background:#f0f5f4}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #3a927f;outline-offset:2px}
+.sides,.zoom{gap:4px}.zoom{margin-left:auto}
+.sides button[aria-pressed=true]{background:#275f55;color:#fff;border-color:#275f55}
+.mirror{display:flex;align-items:center;gap:5px;font-size:.85rem}
+.mirror:has(:disabled){color:#70807e}
+input{accent-color:#28725e}
+.stage{position:relative;background-color:#101e24;background-image:radial-gradient(#33454a 1px,transparent 1px);background-size:18px 18px}
+#cam{display:block;width:100%;height:clamp(365px,61vh,730px);touch-action:none;cursor:grab}
+#cam:active{cursor:grabbing}
+#layer-gts,#layer-gbs{opacity:.58}
+#layer-gtp,#layer-gbp{opacity:.78}
+#empty-art{position:absolute;inset:45% 0 auto;text-align:center;color:#eee}
+aside{display:grid;gap:12px}
+.panel{padding:18px}
+h2{font-size:1.03rem;display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+h2 small{font-size:.76rem;font-weight:500;color:#6a787a}
+.layer{align-items:center;gap:9px;min-height:34px;cursor:pointer}
+.layer input{width:16px;height:16px;margin:0}
+.swatch{width:10px;height:10px;border-radius:50%;border:1px solid #0003}
+.layer small{margin-left:auto;font:12px ui-monospace,monospace;color:#657473}
+.layer:has(:disabled){color:#788383}
+#filters{display:grid;gap:10px}
+#filters label{font-size:.8rem;color:#506765;display:grid;gap:4px}
+select{width:100%;min-width:0;background:white;border:1px solid #bdcfcb;border-radius:6px;height:34px;padding:4px 6px}
+#detail{font-size:.85rem;line-height:1.55;color:#516569;margin-top:12px;overflow-wrap:anywhere}
+#silk-detail{font-size:.85rem;line-height:1.55;color:#516569;margin-top:8px}
+.silk-colors{display:flex;align-items:center;gap:6px;font-size:.83rem}
+.silk-pick{display:grid;gap:4px;margin-top:10px;font-size:.8rem;color:#506765}
+footer{flex-wrap:wrap;justify-content:space-between;gap:4px 12px;margin-top:16px;font-size:.75rem;color:#596e6e}
+#issues{margin-top:14px;padding:12px 16px;border-left:3px solid #ba763f;background:#fff5ea;font-size:.9rem}
+#issues ul{margin:6px 0 0;padding-left:18px}
+[hidden]{display:none!important}
+@media(max-width:820px){body{padding:15px}header{align-items:start;flex-direction:column;gap:12px;margin-bottom:15px}.verdict{align-items:start}main{grid-template-columns:minmax(0,1fr)}aside{grid-template-columns:1fr 1fr}#cam{height:clamp(280px,45vh,500px)}}
+@media(max-width:560px){aside{grid-template-columns:minmax(0,1fr)}.toolbar{gap:7px;padding:8px}.zoom,.sides{gap:2px}button{padding:4px 8px}.mirror{font-size:.78rem}.caption{padding:8px 10px}.panel{padding:14px}#layers{display:grid;grid-template-columns:1fr 1fr;column-gap:14px}#filters{grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr)}}

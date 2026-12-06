@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>PCB 制造文件审阅</title>
+<style>$styles</style>
+</head>
+<body>
+<header>
+  <div><p class="source" id="project"></p><h1>制造文件审阅</h1></div>
+  <div class="verdict"><strong id="verdict"></strong><span id="checks"></span></div>
+</header>
+<main>
+  <section class="workbench" aria-label="制造图层查看器">
+    <div class="toolbar">
+      <div class="sides" role="group" aria-label="选择板面">
+        <button id="top" aria-pressed="true">顶面</button><button id="bottom" aria-pressed="false">底面</button>
+      </div>
+      <label class="mirror"><input type="checkbox" id="mirror" disabled>镜像底面</label>
+      <div class="zoom" role="group" aria-label="视图缩放">
+        <button id="minus" aria-label="缩小">−</button><button id="plus" aria-label="放大">＋</button><button id="fit">全板</button>
+      </div>
+    </div>
+    <div class="stage">
+      <svg id="cam" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="原生制造图形">
+        <defs>$masks</defs>
+        <g id="world">
+          <polygon id="substrate" fill="#183033"/>
+          $artwork
+          <rect id="silk-box" display="none" fill="none" stroke="#ffda79" stroke-width="2"
+                stroke-dasharray="5 3" vector-effect="non-scaling-stroke"/>
+          <g id="marker" display="none" fill="none">
+            <circle stroke="#312518" stroke-width="5" vector-effect="non-scaling-stroke"/>
+            <circle stroke="#fff07d" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
+          </g>
+        </g>
+      </svg>
+      <span id="empty-art" hidden>没有可显示的制造图形</span>
+    </div>
+    <div class="caption"><span id="orientation"></span><span id="size"></span></div>
+  </section>
+  <aside>
+    <section class="panel">
+      <h2>制造图层</h2>
+      <div id="layers"></div>
+    </section>
+    <section class="panel">
+      <h2>丝印文字与图形</h2>
+      <label class="silk-colors"><input type="checkbox" id="silk-colors">文字着色，红色显示交叠</label>
+      <label class="silk-pick">定位文字<select id="silk-finding"></select></label>
+      <p id="silk-detail" aria-live="polite"></p>
+    </section>
+    <section class="panel">
+      <h2>原生 DRC <small id="drc-count"></small></h2>
+      <div id="filters">
+        <label>网络<select id="net"></select></label>
+        <label>检查项<select id="finding"></select></label>
+      </div>
+      <p id="detail" aria-live="polite"></p>
+    </section>
+  </aside>
+</main>
+<footer><span id="revision"></span><span id="client"></span></footer>
+<div id="issues" hidden><strong>制造文件待复核</strong><ul></ul></div>
+<script id="review-data" type="application/json">$data</script>
+<script>$script</script>
+</body>
+</html>

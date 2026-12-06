@@ -1,0 +1,33 @@
+{
+  "roles": {
+    "U1": "mcu",
+    "J1": "connector",
+    "U2": "other"
+  },
+  "locks": [
+    "H1"
+  ],
+  "satellites": {
+    "C1": {
+      "parent": [
+        "U1",
+        "1"
+      ],
+      "pad": "1",
+      "kind": "decoupling",
+      "maxDistanceMm": 2
+    }
+  },
+  "mountingHoles": [
+    [
+      "H1",
+      "1"
+    ]
+  ],
+  "netClasses": {
+    "VDD": "power",
+    "GND": "power",
+    "SDA": "bus",
+    "SCL": "bus"
+  }
+}

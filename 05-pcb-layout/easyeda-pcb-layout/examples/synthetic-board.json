@@ -1,0 +1,576 @@
+{
+  "components": [
+    {
+      "primitiveId": "fixture-U1",
+      "uniqueId": "fixture-sch-U1",
+      "footprint": "fixture-footprint-U1",
+      "designator": "U1",
+      "device": "ADC core",
+      "layer": 1,
+      "x": 510,
+      "y": 340,
+      "rotation": 0,
+      "bbox": {
+        "minX": 443,
+        "minY": 283,
+        "maxX": 577,
+        "maxY": 397
+      },
+      "pads": [
+        {
+          "primitiveId": "fixture-U1-pad-1",
+          "padNumber": "1",
+          "net": "VDD",
+          "layer": 1,
+          "x": 457,
+          "y": 360,
+          "width": 20,
+          "height": 14,
+          "rotation": 0,
+          "shape": [
+            "RECT",
+            20,
+            14,
+            2
+          ],
+          "specialPad": [],
+          "specialPadPresent": false,
+          "availability": {
+            "shape": "available",
+            "specialPad": "available",
+            "hole": "available"
+          }
+        },
+        {
+          "primitiveId": "fixture-U1-pad-2",
+          "padNumber": "2",
+          "net": "GND",
+          "layer": 1,
+          "x": 457,
+          "y": 320,
+          "width": 20,
+          "height": 14,
+          "rotation": 0,
+          "shape": [
+            "RECT",
+            20,
+            14,
+            2
+          ],
+          "specialPad": [],
+          "specialPadPresent": false,
+          "availability": {
+            "shape": "available",
+            "specialPad": "available",
+            "hole": "available"
+          }
+        },
+        {
+          "primitiveId": "fixture-U1-pad-3",
+          "padNumber": "3",
+          "net": "SDA",
+          "layer": 1,
+          "x": 563,
+          "y": 320,
+          "width": 20,
+          "height": 14,
+          "rotation": 0,
+          "shape": [
+            "RECT",
+            20,
+            14,
+            2
+          ],
+          "specialPad": [],
+          "specialPadPresent": false,
+          "availability": {
+            "shape": "available",
+            "specialPad": "available",
+            "hole": "available"
+          }
+        },
+        {
+          "primitiveId": "fixture-U1-pad-4",
+          "padNumber": "4",
+          "net": "SCL",
+          "layer": 1,
+          "x": 563,
+          "y": 360,
+          "width": 20,
+          "height": 14,
+          "rotation": 0,
+          "shape": [
+            "RECT",
+            20,
+            14,
+            2
+          ],
+          "specialPad": [],
+          "specialPadPresent": false,
+          "availability": {
+            "shape": "available",
+            "specialPad": "available",
+            "hole": "available"
+          }
+        }
+      ],
+      "availability": {
+        "bbox": "available",
+        "pads": "available"
+      }
+    },
+    {
+      "primitiveId": "fixture-C1",
+      "uniqueId": "fixture-sch-C1",
+      "footprint": "fixture-footprint-C1",
+      "designator": "C1",
+      "device": "100 nF",
+      "layer": 1,
+      "x": 388,
+      "y": 344,
+      "rotation": 90,
+      "bbox": {
+        "minX": 375,
+        "minY": 311,
+        "maxX": 401,
+        "maxY": 377
+      },
+      "pads": [
+        {
+          "primitiveId": "fixture-C1-pad-1",
+          "padNumber": "1",
+          "net": "VDD",
+          "layer": 1,
+          "x": 388,
+          "y": 363,
+          "width": 14,
+          "height": 20,
+          "rotation": 90,
+          "shape": [
+            "RECT",
+            20,
+            14,
+            2
+          ],
+          "specialPad": [],
+          "specialPadPresent": false,
+          "availability": {
+            "shape": "available",
+            "specialPad": "available",
+            "hole": "available"
+          }
+        },
+        {
+          "primitiveId": "fixture-C1-pad-2",
+          "padNumber": "2",
+          "net": "GND",
+          "layer": 1,
+          "x": 388,
+          "y": 325,
+          "width": 14,
+          "height": 20,
+          "rotation": 90,
+          "shape": [
+            "RECT",
+            20,
+            14,
+            2
+          ],
+          "specialPad": [],
+          "specialPadPresent": false,
+          "availability": {
+            "shape": "available",
+            "specialPad": "available",
+            "hole": "available"
+          }
+        }
+      ],
+      "availability": {
+        "bbox": "available",
+        "pads": "available"
+      }
+    },
+    {
+      "primitiveId": "fixture-J1",
+      "uniqueId": "fixture-sch-J1",
+      "footprint": "fixture-footprint-J1",
+      "designator": "J1",
+      "device": "Right-angle connector",
+      "layer": 1,
+      "x": -75,
+      "y": 170,
+      "rotation": 90,
+      "bbox": {
+        "minX": -136,
+        "minY": 105,
+        "maxX": -34,
+        "maxY": 279
+      },
+      "pads": [
+        {
+          "primitiveId": "fixture-J1-pad-1",
+          "padNumber": "1",
+          "net": "VDD",
+          "layer": 1,
+          "x": -64,
+          "y": 238,
+          "width": 14,
+          "height": 20,
+          "rotation": 90,
+          "shape": [
+            "RECT",
+            20,
+            14,
+            2
+          ],
+          "specialPad": [],
+          "specialPadPresent": false,
+          "availability": {
+            "shape": "available",
+            "specialPad": "available",
+            "hole": "available"
+          }
+        },
+        {
+          "primitiveId": "fixture-J1-pad-2",
+          "padNumber": "2",
+          "net": "SDA",
+          "layer": 1,
+          "x": -64,
+          "y": 175,
+          "width": 14,
+          "height": 20,
+          "rotation": 90,
+          "shape": [
+            "RECT",
+            20,
+            14,
+            2
+          ],
+          "specialPad": [],
+          "specialPadPresent": false,
+          "availability": {
+            "shape": "available",
+            "specialPad": "available",
+            "hole": "available"
+          }
+        },
+        {
+          "primitiveId": "fixture-J1-pad-3",
+          "padNumber": "3",
+          "net": "GND",
+          "layer": 1,
+          "x": -64,
+          "y": 130,
+          "width": 14,
+          "height": 20,
+          "rotation": 90,
+          "shape": [
+            "RECT",
+            20,
+            14,
+            2
+          ],
+          "specialPad": [],
+          "specialPadPresent": false,
+          "availability": {
+            "shape": "available",
+            "specialPad": "available",
+            "hole": "available"
+          }
+        }
+      ],
+      "availability": {
+        "bbox": "available",
+        "pads": "available"
+      }
+    },
+    {
+      "primitiveId": "fixture-U2",
+      "uniqueId": "fixture-sch-U2",
+      "footprint": "fixture-footprint-U2",
+      "designator": "U2",
+      "device": "Bottom sensor",
+      "layer": 2,
+      "x": 777,
+      "y": 160,
+      "rotation": 270,
+      "bbox": {
+        "minX": 719,
+        "minY": 115,
+        "maxX": 824,
+        "maxY": 237
+      },
+      "pads": [
+        {
+          "primitiveId": "fixture-U2-pad-1",
+          "padNumber": "1",
+          "net": "VDD",
+          "layer": 2,
+          "x": 737,
+          "y": 213,
+          "width": 14,
+          "height": 28,
+          "rotation": 270,
+          "shape": [
+            "OVAL",
+            28,
+            14
+          ],
+          "specialPad": [],
+          "specialPadPresent": false,
+          "availability": {
+            "shape": "available",
+            "specialPad": "available",
+            "hole": "available"
+          }
+        },
+        {
+          "primitiveId": "fixture-U2-pad-2",
+          "padNumber": "2",
+          "net": "SCL",
+          "layer": 2,
+          "x": 800,
+          "y": 200,
+          "width": 14,
+          "height": 20,
+          "rotation": 270,
+          "shape": [
+            "RECT",
+            20,
+            14,
+            2
+          ],
+          "specialPad": [],
+          "specialPadPresent": false,
+          "availability": {
+            "shape": "available",
+            "specialPad": "available",
+            "hole": "available"
+          }
+        },
+        {
+          "primitiveId": "fixture-U2-pad-3",
+          "padNumber": "3",
+          "net": "GND",
+          "layer": 2,
+          "x": 752,
+          "y": 132,
+          "width": 14,
+          "height": 20,
+          "rotation": 270,
+          "shape": [
+            "RECT",
+            20,
+            14,
+            2
+          ],
+          "specialPad": [],
+          "specialPadPresent": false,
+          "availability": {
+            "shape": "available",
+            "specialPad": "available",
+            "hole": "available"
+          }
+        },
+        {
+          "primitiveId": "fixture-U2-pad-4",
+          "padNumber": "4",
+          "net": "SDA",
+          "layer": 2,
+          "x": 807,
+          "y": 145,
+          "width": 14,
+          "height": 20,
+          "rotation": 270,
+          "shape": [
+            "RECT",
+            20,
+            14,
+            2
+          ],
+          "specialPad": [],
+          "specialPadPresent": false,
+          "availability": {
+            "shape": "available",
+            "specialPad": "available",
+            "hole": "available"
+          }
+        }
+      ],
+      "availability": {
+        "bbox": "available",
+        "pads": "available"
+      }
+    },
+    {
+      "primitiveId": "fixture-H1",
+      "uniqueId": "fixture-sch-H1",
+      "footprint": "fixture-footprint-H1",
+      "designator": "H1",
+      "device": "M2 mechanical hole",
+      "layer": 1,
+      "x": 0,
+      "y": -5,
+      "rotation": 0,
+      "bbox": {
+        "minX": -68,
+        "minY": -73,
+        "maxX": 68,
+        "maxY": 63
+      },
+      "pads": [
+        {
+          "primitiveId": "fixture-H1-pad-1",
+          "padNumber": "1",
+          "net": "",
+          "layer": 12,
+          "x": 0,
+          "y": -5,
+          "width": 125,
+          "height": 125,
+          "rotation": 0,
+          "shape": [
+            "ELLIPSE",
+            125,
+            125
+          ],
+          "specialPad": [],
+          "specialPadPresent": false,
+          "availability": {
+            "shape": "available",
+            "specialPad": "available",
+            "hole": "available"
+          },
+          "hole": [
+            "ROUND",
+            8.27,
+            8.27
+          ],
+          "metallization": false
+        }
+      ],
+      "availability": {
+        "bbox": "available",
+        "pads": "available"
+      },
+      "locked": true
+    }
+  ],
+  "componentsAvailability": "available",
+  "outline": {
+    "source": "polygon",
+    "format": "polyline",
+    "points": [
+      [
+        -200,
+        -120
+      ],
+      [
+        1060,
+        -120
+      ],
+      [
+        1060,
+        600
+      ],
+      [
+        865,
+        600
+      ],
+      [
+        865,
+        680
+      ],
+      [
+        -200,
+        680
+      ]
+    ],
+    "bbox": {
+      "minX": -202,
+      "minY": -122,
+      "maxX": 1062,
+      "maxY": 682
+    }
+  },
+  "copperLayers": 2,
+  "routedLines": 0,
+  "project": "SYNTHETIC · sensor board",
+  "copper": {
+    "availability": {
+      "routing": "available",
+      "vias": "available",
+      "pours": "available",
+      "poured": "available",
+      "regions": "available",
+      "fills": "available"
+    },
+    "lines": [],
+    "arcs": [],
+    "arcsAvailable": true,
+    "vias": [],
+    "pours": [],
+    "poured": [],
+    "regions": [
+      {
+        "primitiveId": "fixture-keepout",
+        "layer": 12,
+        "ruleType": [
+          2
+        ],
+        "ruleTypeNames": [
+          "no-components"
+        ],
+        "geometryAvailable": true,
+        "regionName": "Enclosure rib",
+        "source": [
+          600,
+          500,
+          "L",
+          710,
+          500,
+          710,
+          555,
+          600,
+          555,
+          600,
+          500
+        ],
+        "bbox": {
+          "minX": 600,
+          "minY": 500,
+          "maxX": 710,
+          "maxY": 555
+        },
+        "lineWidth": 1,
+        "locked": true
+      }
+    ],
+    "fills": []
+  },
+  "availability": {
+    "components": "available",
+    "outline": "available",
+    "routedLines": "available",
+    "copper": "available",
+    "layers": "available",
+    "rules": "not-requested",
+    "silk": "available"
+  },
+  "silk": [
+    {"ID":"fixture-label-C1","Kind":"attribute","Key":"Designator","Text":"C1","CompID":"fixture-C1","Layer":3,"visible":true,"visibilityAvailability":"available","keyVisible":false,"keyVisibilityAvailability":"available","BBox":{"MinX":365,"MinY":388,"MaxX":404,"MaxY":414}},
+    {"ID":"fixture-label-U1","Kind":"attribute","Key":"Designator","Text":"U1","CompID":"fixture-U1","Layer":3,"visible":true,"visibilityAvailability":"available","keyVisible":false,"keyVisibilityAvailability":"available","BBox":{"MinX":480,"MinY":410,"MaxX":522,"MaxY":436}},
+    {"ID":"fixture-note","Kind":"string","Text":"REV A","Layer":3,"visible":true,"visibilityAvailability":"available","BBox":{"MinX":220,"MinY":480,"MaxX":293,"MaxY":506}}
+  ],
+  "capture": {
+    "windowId": "synthetic-window",
+    "projectUuid": "synthetic-project",
+    "documentUuid": "synthetic-pcb",
+    "documentType": "pcb",
+    "tabId": "synthetic-tab",
+    "identityVerified": true,
+    "consistency": "synthetic-offline-fixture",
+    "requests": []
+  }
+}
