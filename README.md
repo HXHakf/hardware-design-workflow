@@ -2,7 +2,17 @@
 
 面向嘉立创 EDA 专业版的 Agent Skills。从一句需求、已有 BOM、原理图或 PCB 接手，把设计条件、图纸版本和检查记录交给下一阶段。
 
-[跑一次离线演示](#离线体验) · [查看五阶段](#五阶段) · [安装 Skill](#安装与项目依赖)
+[真实工程图](#真实工程图) · [跑一次离线演示](#离线体验) · [查看五阶段](#五阶段) · [安装 Skill](#安装与项目依赖)
+
+## 真实工程图
+
+**EPD7.3 电子纸相框 · 双版本共用电源**
+
+这块 7.3 英寸电子纸相框通用板为 Web 版和本地 TF 卡版共用。两版共用电池接口，按装配版本使用对应的 3.3 V 稳压支路。P1–P5 和 PCB1 来自嘉立创 EDA 的「双版本共用电源」分支。
+
+[![P4 稳压原理图与 PCB1 顶面回读图](examples/epd73-dual-power/overview.webp)](examples/epd73-dual-power/README.md)
+
+[查看完整工程图册](examples/epd73-dual-power/README.md) · [五页原理图](examples/epd73-dual-power/README.md#原理图) · [PCB 正反面](examples/epd73-dual-power/README.md#pcb1)
 
 ## 合成板实录
 
