@@ -28,4 +28,4 @@ python3 -m unittest discover -s tests -p test_pcb_layout_writeback.py -k off_cen
 
 Live writeback uses the official local `LCEDA-Pro` CLI. Check the session, mode, project, and target PCB before writing, and keep edits within the authorized scope. Export fabrication files from the board revision confirmed by readback.
 
-[Skill instructions (Chinese)](SKILL.md) · [Desktop verification notes (Chinese)](../../docs/official-cli-verification.md)
+[Skill instructions (Chinese)](SKILL.md) · [PCB physical field demo](../../04-pcb-html-preview/easyeda-pcb-preview/README.en.md#physical-field-verifier) · [Desktop verification notes (Chinese)](../../docs/official-cli-verification.md)

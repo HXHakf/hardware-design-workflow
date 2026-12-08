@@ -34,6 +34,8 @@ python3 scripts/official_pcb.py snapshot --open-public-default --mode online \
 
 试排结束，通过页面「导出」保存布局候选 JSON。自带五器件示例可直接用 `examples/synthetic-board.json` 和配套约束生成页面。
 
+供电去程、地回流、近场 EMI 和温升可用本 Skill 的 `scripts/epro_to_verifier.py` 估算。运行 `python3 scripts/epro_to_verifier.py --help` 查看输入，并参照 [合成工况](examples/synthetic-verify.json) 核对同版 PCB 的电源、负载、干扰源和功耗。
+
 ### 查看立创原生 3D 装配
 
 需要看连接器和器件的实际模型时，从同一已保存、重开的 PCB 导出官方 OBJ，然后在生成预览时加上 `--native-3d`。两个输出目录都用新名称。

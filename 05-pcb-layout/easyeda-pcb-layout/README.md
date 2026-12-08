@@ -28,4 +28,4 @@ python3 -m unittest discover -s tests -p test_pcb_layout_writeback.py -k off_cen
 
 实际写回使用本机官方 `LCEDA-Pro`。上机前核对会话、模式、工程和目标 PCB，按写入授权确定范围。打样前的制造文件应从回读确认的板版本导出。
 
-[执行说明](SKILL.md) · [现场复验记录](../../docs/official-cli-verification.md)
+[执行说明](SKILL.md) · [PCB 物理场验证示例](../../04-pcb-html-preview/easyeda-pcb-preview/README.md#物理场验证) · [现场复验记录](../../docs/official-cli-verification.md)

@@ -30,4 +30,22 @@ python3 "$pcb_skill/scripts/preview.py" \
 
 现场采板按桌面客户端的实际模式、工程和 PCB 标签核对。用户确认候选并授权写入后，交给布局 Skill 复验。
 
+## 物理场验证
+
+同一版 PCB 可生成第二张离线页面 `verifier.html`。可在 2D 和 3D 间切换，按负载查看供电去程与地回流，定位干扰源和敏感器件，比较温升和器件结温。电磁图显示近场相对强度，可用于布局比较。量化远场辐射和 EMC 验收需要相应求解或实测。
+
+![合成 PCB 的电流与回流视图，显示按负载计算的供电回路和模型结论](assets/readme/verifier.webp)
+
+从仓库根目录运行以下命令，并在浏览器打开生成的页面。
+
+```sh
+pcb_skill=05-pcb-layout/easyeda-pcb-layout
+python3 "$pcb_skill/scripts/epro_to_verifier.py" \
+  "$pcb_skill/examples/synthetic-board-pack.json" \
+  --verify-json "$pcb_skill/examples/synthetic-verify.json" \
+  -o runs/pcb-verifier-demo/verifier.html
+```
+
+项目输入使用与布局快照同版的 `.epro2`（包含 `.epru`）或板级数据包。归档中有多块 PCB 时，用 `--pcb` 指定板名。按实际电源树、供电与接地引脚、负载电流、叠层和功耗填写 `verify.json`，并记录采用的默认值。布线前可按候选路径估算。已有同一版 PCB 的栅格化铜皮数据包（含 `grid` 和 `cov`）时，用 `--copper` 叠加实际铜几何进行简化分析。
+
 [执行说明](SKILL.md) · [合成板约束](../../05-pcb-layout/easyeda-pcb-layout/examples/synthetic-constraints.json) · [进入 PCB 写回](../../05-pcb-layout/easyeda-pcb-layout/README.md)

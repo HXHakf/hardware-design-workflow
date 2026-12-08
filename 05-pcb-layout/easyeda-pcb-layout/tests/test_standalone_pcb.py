@@ -1,5 +1,7 @@
+import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -31,3 +33,18 @@ class StandalonePCB(unittest.TestCase):
                     "from official_eda import session; print(session.__file__)")
             self.assertEqual(Path(run("-c", code, cwd=installed / "scripts").strip()),
                              installed.resolve() / "official_eda" / "session.py")
+
+            # The second PCB page must also work from the installed Skill alone.
+            verifier = root / "verifier.html"
+            run(installed / "scripts/epro_to_verifier.py",
+                installed / "examples/synthetic-board-pack.json",
+                "--verify-json", installed / "examples/synthetic-verify.json",
+                "-o", verifier)
+            html = verifier.read_text(encoding="utf-8")
+            match = re.search(r'<script type="application/json" id="project-data">(.*?)</script>', html)
+            self.assertIsNotNone(match)
+            project = json.loads(match.group(1))
+            self.assertEqual(project["verify"]["sources"][0]["part"], "J1")
+            self.assertEqual({load["part"] for load in project["verify"]["loads"]}, {"U1", "U2"})
+            for tab in ("current", "emi", "thermal"):
+                self.assertIn(f'data-tab="{tab}"', html)

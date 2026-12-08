@@ -58,6 +58,8 @@ python3 "$pcb_skill/scripts/preview.py" \
 
 从包含板框和封装的 PCB 快照生成可离线打开的 `layout.html`。检查机械净空、飞线和同面丝印，再导出候选。交付同一版本的 `board.json`、`project.json` 和候选 JSON。 [PCB 布局预览 Skill](04-pcb-html-preview/easyeda-pcb-preview/README.md)
 
+同一版 PCB 还可生成 `verifier.html`，查看供电与回流路径、相对 EMI 风险及温升估算。 [物理场验证说明和合成样板](04-pcb-html-preview/easyeda-pcb-preview/README.md#物理场验证)
+
 ### 05 PCB 写回与制造预检
 
 ![PCB 写回流程，从已选摆位校验源板后写入，再保存重开并回读制造证据](05-pcb-layout/easyeda-pcb-layout/assets/readme/pcb-writeback.svg)

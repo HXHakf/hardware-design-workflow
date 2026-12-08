@@ -58,6 +58,8 @@ Review physical connections and logical nets independently. Check crossings, lab
 
 Generate a local `layout.html` from a snapshot with a board outline and footprints. Inspect clearances, ratsnest connections, and silkscreen on each side. Export the selected placement and keep it with the matching `board.json` and `project.json`. [PCB layout preview guide](04-pcb-html-preview/easyeda-pcb-preview/README.en.md)
 
+Generate `verifier.html` for the same PCB revision to inspect supply and return paths, relative EMI risk, and estimated temperatures. [Physical field verifier and synthetic demo](04-pcb-html-preview/easyeda-pcb-preview/README.en.md#physical-field-verifier)
+
 ### 05 PCB layout writeback and fabrication checks
 
 ![PCB writeback sequence covering candidate selection, saving and reopening, and readback checks](05-pcb-layout/easyeda-pcb-layout/assets/readme/pcb-writeback.svg)

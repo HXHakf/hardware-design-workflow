@@ -1,6 +1,6 @@
 ---
 name: easyeda-pcb-preview
-description: 在本机嘉立创 EDA 专业版全在线模式读取已有 PCB，生成可离线打开的 2D／3D 布局 HTML，试排器件、查看飞线与丝印冲突，并导出候选坐标。适用于预览、比较和审阅摆位。
+description: 从嘉立创 EDA 专业版的 PCB 生成离线 2D／3D 布局预览，试排器件、检查飞线与丝印并导出候选。用同版 PCB 和已核对的工况估算供电回流、近场 EMI 风险和温升。
 ---
 
 # 04 PCB 布局 HTML 预览
@@ -20,6 +20,19 @@ description: 在本机嘉立创 EDA 专业版全在线模式读取已有 PCB，�
 python3 scripts/preview.py --board "$RUN/board.json" --out "$RUN/preview"
 ```
 
+## 同版 PCB 的物理场验证
+
+用与布局快照同版、含 `.epru` 的 `.epro2` 或已核对的板级数据包作为 `BOARD_INPUT`。对照原理图和工况核对电源起点、负载供电与接地引脚、平均与峰值电流、层叠、干扰源及功耗，再写入 `verify.json`。缺项使用模型默认值时，先标明假设。
+
+从 PCB 布局 Skill 目录运行。归档内有多块板时加 `--pcb` 指定唯一板名。
+
+```sh
+python3 scripts/epro_to_verifier.py "$BOARD_INPUT" \
+  --verify-json "$RUN/verify.json" -o "$RUN/verifier.html"
+```
+
+打开「电流与回流」「电磁」「温度」三页签，核对输入与结论。已有与源板匹配的栅格化铜皮数据包时，可用 `--copper` 复核实际走线和铜几何下的估算结果。电磁页用于近场相对风险比较。量化远场辐射和 EMC 验收需相应求解或实测。将验证页、板版本与工况留在项目私有运行目录。
+
 ## 交给 PCB Layout
 
-交付原始 `board.json`、配套 `preview/project.json`、实际导出的候选 JSON、目标 PCB 与板版本、关键位置改动和未解决冲突。有约束或局部走线预览时附相应输入与报告。用户只要求看布局时，交付到 HTML 即可。用户选中候选并授权写入时，由 `easyeda-pcb-layout` 用同版数据生成写回计划和复验结果。
+交付原始 `board.json`、配套 `preview/project.json`、实际导出的候选 JSON、目标 PCB 与板版本、关键位置改动和未解决冲突。有约束、局部走线预览或物理场验证时，附相应输入、页面和报告。用户只要求看布局时，交付到 HTML 即可。用户选中候选并授权写入时，由 `easyeda-pcb-layout` 用同版数据生成写回计划和复验结果。
