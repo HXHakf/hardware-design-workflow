@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="310" viewBox="0 0 1200 310" role="img" aria-labelledby="title desc">
+  <title id="title">原理图独立审查示意</title>
+  <desc id="desc">追踪样例中 STM32 PB6 到 BMP280 SCL 的逻辑网络，并核对几何与图面。</desc>
+  <rect width="1200" height="310" rx="22" fill="#E8EFE8"/>
+  <g fill="none" stroke="#396A59" stroke-width="4">
+    <path d="M305 128H895"/>
+    <circle cx="305" cy="128" r="9" fill="#E8EFE8"/>
+    <circle cx="895" cy="128" r="9" fill="#E8EFE8"/>
+  </g>
+  <g font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Segoe UI, Microsoft YaHei, sans-serif" fill="#173A31">
+    <text x="58" y="56" font-size="31" font-weight="660">按同版图纸追踪连接</text>
+    <text x="57" y="178" font-size="29" fill="#39574C">STM32F103</text>
+    <text x="1142" y="178" text-anchor="end" font-size="29" fill="#39574C">BMP280</text>
+  </g>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" fill="#173A31" font-size="41" font-weight="700">
+    <text x="57" y="135">PB6</text><text x="600" y="110" text-anchor="middle" font-size="36">I2C_SCL</text>
+    <text x="1142" y="135" text-anchor="end">SCL</text>
+  </g>
+  <path d="M57 208H1143" stroke="#95AB9D" stroke-width="2"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Segoe UI, Microsoft YaHei, sans-serif" fill="#254438" font-size="31" font-weight="640">
+    <text x="57" y="267">物理引脚</text>
+    <text x="600" y="267" text-anchor="middle">网络与交叉</text>
+    <text x="1142" y="267" text-anchor="end">图面可读性</text>
+  </g>
+</svg>

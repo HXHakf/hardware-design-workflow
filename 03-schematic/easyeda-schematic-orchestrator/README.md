@@ -6,11 +6,33 @@
 
 [![Version](https://img.shields.io/badge/version-0.7.1-2563eb)](docs/VALIDATION.md) [![Python](https://img.shields.io/badge/Python-%E2%89%A53.10-3776ab?logo=python&logoColor=white)](pyproject.toml) [![License](https://img.shields.io/badge/license-MIT-64748b)](LICENSE)
 
-[快速安装](#快速安装) · [开始设计](#开始设计) · [常用元件知识库](#常用元件知识库) · [现场样例](#现场样例与图面复核) · [文档导航](#文档导航)
+[效果示例](#效果示例) · [快速安装](#快速安装) · [开始设计](#开始设计) · [常用元件知识库](#常用元件知识库) · [现场样例](#现场样例与图面复核) · [文档导航](#文档导航)
 
 </div>
 
 宿主 AI 负责理解需求、查阅资料和设计审阅，Python 执行确定性校验。现场读写通过嘉立创桌面客户端自带的 `LCEDA-Pro` 和公开 `eda.*` API。现有编译与布局算法仍可在本地运行。直接使用宿主模型，安装后即可运行离线规划。
+
+## 效果示例
+
+**STM32F103C8T6 与 BMP280 的测试原理图**。下图由嘉立创 EDA 从保存重开的历史测试工程原生导出，可以看见 3.3 V 输入、MCU、I²C 传感器和 SWD 的分区。 [导图来源与验证范围](docs/images/README.md#早期-stm32-与-bmp280)
+
+[![原理图绘制结果，包含 MCU、BMP280 I²C、供电和 SWD 分区](docs/images/stm32-bmp280-native.png)](docs/images/stm32-bmp280-native.png)
+
+**从用户需求到可审阅电路方案**。离线示例先整理用户输入与补问，再生成设计确认草稿与结构化电路计划。它把已给的 3.3 V、I²C 100 kHz 与 SWD 记录下来，把上拉、电路假设和目标工程交给确认。
+
+| 可以拿到的材料 | 用来核对什么 |
+| --- | --- |
+| 原理图设计确认草稿 | 电源、接口、元件和候选默认值 |
+| 电路计划 | 功能模块、器件实例、预期引脚和网络 |
+| 现场执行后的同版文件 | 保存重开的原理图、网表、BOM 和逐脚回读证据 |
+
+安装 `eso` 及依赖后，在本 Skill 目录运行离线示例。输出 `05-contract-DRAFT.md` 和 `06-plan-DRAFT.json`，供审阅与确认。
+
+```sh
+python3 scripts/demo_workflow.py --out runs/offline-design-demo
+```
+
+[执行说明](SKILL.md) · [设计确认草稿](examples/contract-DRAFT.md) · [独立原理图审查](extras/schematic-verified-layout/README.md)
 
 ## 适合做什么
 

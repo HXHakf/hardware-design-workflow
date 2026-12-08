@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300" role="img" aria-labelledby="title desc">
+  <title id="title">PCB 写回与复验流程</title>
+  <desc id="desc">经批准的候选必须绑定源板。保存重开后复查摆位和制造证据。</desc>
+  <rect width="1200" height="300" rx="22" fill="#183730"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Segoe UI, Microsoft YaHei, sans-serif" fill="#F9F1DE">
+    <text x="58" y="62" font-size="33" font-weight="660">用同一源板核对写回</text>
+    <g font-size="37" font-weight="700">
+      <text x="60" y="149">选中的候选</text>
+      <text x="466" y="149">写入并重开</text>
+      <text x="882" y="149">回读复验</text>
+    </g>
+    <g font-size="27" fill="#BDDACD">
+      <text x="61" y="238">源板版本与权限</text>
+      <text x="467" y="238">实际位置与焊盘</text>
+      <text x="883" y="238">DRC 与制造文件</text>
+    </g>
+  </g>
+  <path d="M59 182H1140" stroke="#75A798" stroke-width="2"/>
+  <g fill="#EFC695">
+    <circle cx="60" cy="182" r="8"/><circle cx="465" cy="182" r="8"/><circle cx="882" cy="182" r="8"/>
+  </g>
+  <path d="M246 174L255 182L246 190 M653 174L662 182L653 190" fill="none" stroke="#EFC695" stroke-width="3" stroke-linejoin="round"/>
+</svg>

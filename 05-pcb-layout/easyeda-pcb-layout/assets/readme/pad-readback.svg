@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="290" viewBox="0 0 1200 290" role="img" aria-labelledby="title desc">
+  <title id="title">J1 焊盘 1 的离线回读对账</title>
+  <desc id="desc">预期 X 坐标负 16 mil，模拟读回负 15 mil，超过公差并拒绝通过。</desc>
+  <rect width="1200" height="290" rx="22" fill="#E9EEE7"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, Segoe UI, sans-serif" fill="#173B30">
+    <text x="57" y="70" font-size="36" font-weight="680">J1 焊盘 1 · X 坐标</text>
+    <g font-size="30" fill="#36574D">
+      <text x="59" y="153">预期</text>
+      <text x="447" y="153">模拟读回</text>
+      <text x="865" y="153">核对结果</text>
+    </g>
+    <text x="863" y="231" fill="#9B3E2F" font-size="46" font-weight="720">坐标超差</text>
+  </g>
+  <path d="M57 100H1143 M383 123V246 M795 123V246" stroke="#9CB0A1" stroke-width="2"/>
+  <g font-family="ui-monospace, SFMono-Regular, Consolas, monospace" fill="#123F30" font-size="53" font-weight="685">
+    <text x="57" y="233">−16 mil</text><text x="445" y="233">−15 mil</text>
+  </g>
+</svg>

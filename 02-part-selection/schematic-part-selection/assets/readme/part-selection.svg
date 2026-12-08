@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="294" viewBox="0 0 1200 294" role="img" aria-labelledby="title desc">
+  <title id="title">器件选型示意</title>
+  <desc id="desc">将功能块对应到完整订货型号，并核对封装、原厂手册和采购。</desc>
+  <rect width="1200" height="294" rx="22" fill="#EFEADE"/>
+  <path d="M57 84H1143 M57 173H846 M58 98V233" fill="none" stroke="#AAABA0" stroke-width="2"/>
+  <path d="M420 104V233 M868 104V233" stroke="#C3BFB0" stroke-width="2"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Segoe UI, Microsoft YaHei, sans-serif" fill="#254539">
+    <text x="57" y="57" font-size="30" font-weight="660">功能块</text>
+    <text x="435" y="57" font-size="30" font-weight="660">样例器件</text>
+    <text x="890" y="57" font-size="30" font-weight="660">核对项</text>
+    <text x="81" y="140" font-size="35" font-weight="660">主控</text>
+    <text x="81" y="219" font-size="35" font-weight="660">气压传感</text>
+    <text x="891" y="135" font-size="30" fill="#315549">原厂手册</text>
+    <text x="891" y="190" font-size="30" fill="#315549">封装</text>
+    <text x="891" y="245" font-size="30" fill="#315549">采购 SKU</text>
+  </g>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" fill="#13382D" font-size="39" font-weight="700">
+    <text x="435" y="143">STM32F103C8T6</text>
+    <text x="435" y="222">BMP280</text>
+  </g>
+</svg>

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="304" viewBox="0 0 1200 304" role="img" aria-labelledby="title desc">
+  <title id="title">嘉立创 EDA 五阶段工作流</title>
+  <desc id="desc">需求、选型、原理图、PCB 预览、布局写回。</desc>
+  <rect width="1200" height="304" rx="24" fill="#EDEADF"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Segoe UI, Microsoft YaHei, sans-serif" fill="#173A31">
+    <text x="58" y="80" font-size="51" font-weight="750">从需求到 PCB</text>
+    <text x="60" y="130" font-size="27" fill="#37574C">嘉立创 EDA 专业版</text>
+  </g>
+  <path d="M108 198H1092" stroke="#37685A" stroke-width="3"/>
+  <g fill="#173A31">
+    <circle cx="108" cy="198" r="10"/><circle cx="354" cy="198" r="10"/>
+    <circle cx="600" cy="198" r="10"/><circle cx="846" cy="198" r="10"/>
+    <circle cx="1092" cy="198" r="10" fill="#85582B"/>
+  </g>
+  <path d="M230 190L239 198L230 206 M475 190L484 198L475 206 M721 190L730 198L721 206 M967 190L976 198L967 206" fill="none" stroke="#37685A" stroke-width="3" stroke-linejoin="round"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Segoe UI, Microsoft YaHei, sans-serif" fill="#173A31" font-size="32" font-weight="670" text-anchor="middle">
+    <text x="108" y="257">需求</text><text x="354" y="257">选型</text><text x="600" y="257">原理图</text><text x="846" y="257">PCB 预览</text><text x="1092" y="257">布局写回</text>
+  </g>
+</svg>

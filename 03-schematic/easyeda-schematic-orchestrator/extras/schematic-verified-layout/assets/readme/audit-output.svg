@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="326" viewBox="0 0 1200 326" role="img" aria-labelledby="title desc">
+  <title id="title">原理图审查的三个合成结果</title>
+  <desc id="desc">连通场景通过。断线和未获授权的跨模块实体线分别被 open-net 和 module-physical-crossing 拒绝。</desc>
+  <rect width="1200" height="326" rx="22" fill="#F0ECE1"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, Segoe UI, sans-serif" fill="#193C31">
+    <text x="56" y="64" font-size="36" font-weight="685">LED 合成图审查</text>
+    <g font-size="31">
+      <text x="56" y="136">连接完整</text>
+      <text x="56" y="213">导线断开</text>
+      <text x="56" y="287">未授权跨模块连线</text>
+    </g>
+  </g>
+  <path d="M55 92H1145 M55 155H1145 M55 231H1145" stroke="#B5B7A9" stroke-width="2"/>
+  <g font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="29" font-weight="670">
+    <text x="1143" y="135" fill="#176747" text-anchor="end">PASS</text>
+    <text x="1143" y="212" fill="#9B3E2F" text-anchor="end">open-net</text>
+    <text x="1143" y="287" fill="#9B3E2F" text-anchor="end">module-physical-crossing</text>
+  </g>
+</svg>

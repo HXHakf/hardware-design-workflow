@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="270" viewBox="0 0 1200 270" role="img" aria-labelledby="title desc">
+  <title id="title">需求规格样例</title>
+  <desc id="desc">根据仓库的 STM32 与 BMP280 离线需求样例呈现三项已给出的条件。</desc>
+  <rect width="1200" height="270" rx="22" fill="#E8EFE8"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Segoe UI, Microsoft YaHei, sans-serif" fill="#173A31">
+    <text x="56" y="66" font-size="32" font-weight="680">STM32 + BMP280 需求样例</text>
+    <path d="M56 94H1144 M385 116V224 M793 116V224" stroke="#95AB9D" stroke-width="2"/>
+    <g font-size="27" fill="#3F5C52">
+      <text x="58" y="148">外部稳压输入</text><text x="442" y="148">I²C 总线</text><text x="850" y="148">调试接口</text>
+    </g>
+    <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="54" font-weight="650">
+      <text x="56" y="219">3.3 V</text><text x="439" y="219">100 kHz</text><text x="847" y="219">SWD</text>
+    </g>
+  </g>
+</svg>
