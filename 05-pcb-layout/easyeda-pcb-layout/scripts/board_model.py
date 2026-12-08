@@ -250,11 +250,8 @@ def component_model(component, origin, blockers, warnings, seen_pad_ids):
                 if not raw_drill or not isinstance(raw_drill[0], str):
                     raise ValueError(f"{at}: malformed drill")
                 visual["nativeDrill"] = raw_drill
-                if pad["hole"][0] == "ROUND" and pad.get("layer") == 12:
+                if pad["hole"][0] == "ROUND":
                     visual["drillMm"] = fixed_hole(ref, pad, origin)["d"]
-                elif pad["hole"][0] == "ROUND" and len(raw_drill) >= 2 and isinstance(raw_drill[1], (int, float)) and raw_drill[1] > 0:
-                    visual["drillMm"] = 10 * positive(raw_drill[1], "hole.d") * MIL
-                    warnings.append(f"{ref}.{n} 单层焊盘内嵌圆孔仅用于预览显示。")
                 else:
                     warnings.append(f"{ref}.{n} 异形钻孔只保留原始尺寸，预览显示焊盘外形。")
             visuals.append(visual)

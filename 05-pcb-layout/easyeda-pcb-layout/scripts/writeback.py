@@ -5,13 +5,13 @@ import argparse
 import hashlib
 import json
 import math
-import os
-import subprocess
 import sys
 from pathlib import Path
 
 from board_model import fingerprint, project_from_dump, silk_inventory
-from desktop_online import DEFAULT_CONFIG, Refused, assert_tab, assert_target, desktop_target, read_json, reloaded_tab, require
+from desktop_online import Refused, assert_target, read_json, require
+from official_board import board_editor, bound_snapshot, official_capture, reopen_pcb, same_context, same_snapshot, save_pcb, source_file
+from official_support import make_available
 from placement_checks import checked_silk, ordered_moves, polygon_relation, silk_conflicts
 
 MM_PER_MIL = 0.0254
@@ -77,11 +77,13 @@ def copper_nets(board):
     """A move on a net with existing copper can detach it; preserve the whole net."""
     copper = board.get("copper") or {}
     states = copper.get("availability", {})
+    parents = indexed(copper.get("pours"), "primitiveId")
+    official = board["capture"].get("backend") == "lceda-pro"
     result = set()
     for kind in ("lines", "arcs", "vias", "pours", "poured", "fills", "regions"):
         state = states.get("routing" if kind in ("lines", "arcs") else kind)
         rows = copper.get(kind)
-        require(state == "available" and isinstance(rows, list), f"unknown copper {kind}; capture --include-copper")
+        require(state == "available" and isinstance(rows, list), f"unknown copper {kind}; refresh the official PCB snapshot")
         if kind == "arcs":
             require(copper.get("arcsAvailable") is True, "copper arc inventory unavailable")
         if kind == "regions":
@@ -93,6 +95,13 @@ def copper_nets(board):
                 if layer not in (1, 2, 12) and not 15 <= layer <= 44:
                     continue
             net = item.get("net")
+            if kind == "poured" and (official or "pourPrimitiveId" in item):
+                parent = parents.get(item.get("pourPrimitiveId"))
+                require(parent is not None and parent.get("layer") == item["layer"],
+                        "unidentified native parent pour or different fill layer; cannot exclude pad attachment")
+                require(net is None or net == parent.get("net"),
+                        "native pour and fill nets disagree; cannot exclude pad attachment")
+                net = parent.get("net")
             require(isinstance(net, str) and net.strip(), f"unidentified net on {kind}; cannot exclude pad attachment")
             result.add(net)
     return result
@@ -224,7 +233,8 @@ def check_readback(board, observed, completed):
     require(components.keys() == fresh.keys(), "observed component ref mismatch")
     for ref, comp in components.items():
         verify_component(comp, fresh[ref], completed.get(ref))
-    for field in ("outline", "rules", "copperLayers", "routedLines", "availability", "copper", "componentsAvailability"):
+    for field in ("outline", "rules", "copperLayers", "routedLines", "availability", "copper", "componentsAvailability",
+                  "boardCutouts", "otherPolylines", "standalonePads", "layerInventory", "canvasOrigin", "nets"):
         assert_equal(board.get(field), observed.get(field), "board." + field)
     # Native text attached to a moved component follows host text-orientation
     # rules. Preserve every other silk attribute, including manual text.
@@ -262,7 +272,7 @@ def verify(board, project, candidate, observed):
     target = {k: board["capture"][k] for k in ("projectUuid", "documentUuid", "documentType", "windowId")}
     require(target["documentType"] == "pcb" and all(target.values()), "incomplete PCB capture identity")
     assert_capture(board, target)
-    assert_capture(observed, target)
+    assert_readback_identity(board, observed)
     moves = project_targets(board, project, candidate)
     return check_readback(board, observed, {entry["ref"]: entry for entry in moves})
 
@@ -279,86 +289,65 @@ def assert_capture(board, target):
         require(not comp.get("padFailures") and not comp.get("captureErrors"), "incomplete component capture")
 
 
+def assert_readback_identity(board, observed):
+    source = board["capture"]
+    if source.get("backend") == "lceda-pro":
+        same_context(official_capture(board), official_capture(observed))
+        target = observed["capture"]
+    else:
+        target = source
+    assert_capture(observed, target)
+
+
 class Live:
-    def __init__(self, target, journal, executable, config=DEFAULT_CONFIG):
-        self.config = config
-        self.board = None
-        self.reloaded_tab = None
-        self.mutation_attempted = False
-        self.target = target
+    def __init__(self, editor, journal):
+        make_available()
+        from official_eda.session import file_sha256
+
+        self.editor = editor
         self.journal = journal
-        self.executable = executable
+        self.board = None
+        self.source = source_file(editor.target) if editor.target.mode != "online" else None
+        self.baseline_digest = file_sha256(self.source) if self.source else None
+        self.mutation_attempted = False
         self.n = 0
 
-    def guard(self, board):
-        evidence = desktop_target(board, self.config, self.executable)
-        path = self.journal / f"{self.n+1:04d}-desktop.json"
-        path.write_text(json.dumps(evidence, ensure_ascii=False, indent=2), encoding="utf-8")
-
-    def command(self, label, args, pin=False):
+    def record(self, label, result):
         self.n += 1
-        cli = [self.executable, *args, "--window", self.target["windowId"], "--project", self.target["projectUuid"]]
-        if pin:
-            cli.extend(["--doc", self.target["documentUuid"]])
-        stem = self.journal / f"{self.n:04d}-{label}"
-        stem.with_suffix(".argv.json").write_text(json.dumps(cli), encoding="utf-8")
-        # A hung/failed command may already have mutated the host. Persist raw
-        # output (including partial output on a timeout); never resend it.
-        with stem.with_suffix(".json").open("wb") as out, stem.with_suffix(".stderr").open("wb") as err:
-            if label in ("modify", "save", "reload"):
-                self.mutation_attempted = True
-            proc = subprocess.run(cli, stdout=out, stderr=err, timeout=180, check=False)
-        require(not proc.returncode, f"{label} failed ({proc.returncode}); see {stem}.stderr")
-        if label in ("baseline", "after-reload"):
-            require("staleRisk" not in stem.with_suffix(".stderr").read_text(encoding="utf-8", errors="replace"),
-                    f"{label}: upstream reports a stale capture; inspect and recapture")
-        return read_json(stem.with_suffix(".json").read_bytes())
-
-    def capture(self, original, label):
-        options = ["pcb", "dump", "--include-copper"]
-        for field in ("silk", "rules", "layers"):
-            if original.get("availability", {}).get(field) == "not-requested":
-                options += ["--no-" + field]
-        result = self.command(label, options, pin=True)
-        assert_capture(result, self.target)
-        if self.board and label == "after-modify":
-            require(result["capture"].get("tabId") == self.board["capture"].get("tabId"), "回读标签页已改变")
-        if label == "after-reload":
-            require(result["capture"].get("tabId") == self.reloaded_tab, "重开回执与回读标签页不同")
-        self.board = result
+        with (self.journal / f"{self.n:04d}-{label}.json").open("x", encoding="utf-8") as stream:
+            json.dump(result, stream, ensure_ascii=False, indent=2, allow_nan=False)
         return result
 
-    def action_result(self, label, args):
-        self.guard(self.board)
-        raw = self.command(label, args, pin=True)
-        require(raw.get("ok") is True and raw.get("windowId") == self.target["windowId"],
-                f"{label}: unsuccessful or wrong window")
-        assert_tab(raw.get("context"), self.board["capture"])
-        if "mutationContextAvailable" in raw or "mutationContext" in raw:
-            require(raw.get("mutationContextAvailable") is True, f"{label}: mutation context unavailable")
-            assert_tab(raw.get("mutationContext"), self.board["capture"])
-        return raw["result"]
+    def guard(self, board):
+        self.editor.context()
+
+    def capture(self, original, label):
+        result = bound_snapshot(self.editor, original)
+        if label == "baseline":
+            same_snapshot(original, result)
+        assert_readback_identity(original, result)
+        self.board = self.record(label, result)
+        return result
 
     def modify(self, move):
-        result = self.action_result("modify", ["pcb", "modify", "--id", move["primitiveId"],
-                                               "--patch", json.dumps(move["patch"], allow_nan=False)])
-        require(result.get("verified") is True and not any(result.get(f) for f in ("notApplied", "unverified", "partial"))
-                and set(result.get("applied", [])) == move["patch"].keys(), "partial/unverified modify receipt")
-        comp = result.get("component", {})
-        require(comp.get("primitiveId") == move["primitiveId"] and comp.get("designator") == move["ref"],
-                "modify response component mismatch")
+        from official_eda.pcb import modify_component
+
+        rows = indexed(self.board["components"], "designator")
+        before = rows[move["ref"]]
+        require(before["primitiveId"] == move["primitiveId"], "Unexpected PCB primitive")
+        self.mutation_attempted = True
+        receipt = modify_component(self.editor, before, move["patch"], self.board["capture"]["sourceBodySha256"])
+        self.record("modify", receipt)
 
     def save_reload(self):
-        require(self.action_result("save", ["pcb", "save"]).get("saved") is True, "PCB save missing saved:true")
-        doc = self.target["documentUuid"]
-        self.guard(self.board)
-        result = self.command("reload", ["doc", "reload", doc, "--json"], pin=True)
-        require(result.get("status") == "passed" and result.get("saved") is True
-                and result.get("closed") is True and result.get("reloaded") == doc
-                and result.get("target") == doc and result.get("windowId") == self.target["windowId"],
-                "reload lacks a successful close/reopen receipt for target")
-        self.reloaded_tab = reloaded_tab(result.get("finalContext"), self.target)
-
+        if not self.mutation_attempted:
+            return
+        saved, ready = save_pcb(self.editor, self.board)
+        self.record("save", saved)
+        original = self.editor.target.session
+        self.editor, evidence = reopen_pcb(self.editor, self.source, self.baseline_digest, ready, require_change=True)
+        self.record("reopen", {"beforeSession": original, "afterSession": self.editor.target.session,
+                              **evidence})
 
 def apply_live(board, project, candidate, target, live):
     moves = project_targets(board, project, candidate)
@@ -380,16 +369,18 @@ def apply_live(board, project, candidate, target, live):
         final = live.capture(board, "after-reload")
         live.guard(final)
         result = check_readback(board, final, completed)
-    except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as exc:
+    except (ValueError, KeyError, TypeError, OSError) as exc:
         # No retry/save/navigation after an uncertain result. A fresh, read-only
         # capture, if available, records the observed intermediate state; it is
         # diagnostic only and cannot upgrade the failed operation to verified.
         try:
             live.capture(board, "failure-diagnostic")
-        except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as diagnostic:
+        except (ValueError, KeyError, TypeError, OSError) as diagnostic:
             raise Refused(f"{exc}; diagnostic capture also failed: {diagnostic}") from exc
         raise
-    return {**result, "saved": True, "reloaded": True}
+    if moves:
+        return {**result, "saved": True, "reloaded": True}
+    return {**result, "status": "no-placement-change"}
 
 
 def main(argv=None):
@@ -407,8 +398,8 @@ def main(argv=None):
             cmd.add_argument("--doc-uuid", required=True)
             cmd.add_argument("--window", required=True)
             cmd.add_argument("--evidence-dir", type=Path, required=True, help="new private run directory")
-            cmd.add_argument("--easyeda", default=os.environ.get("EASYEDA_BIN") or "easyeda")
-            cmd.add_argument("--client-config", type=Path, default=DEFAULT_CONFIG)
+            cmd.add_argument("--lceda", "--easyeda", help="official LCEDA-Pro executable")
+            cmd.add_argument("--cloud-edit-proof", type=Path, help="Confirmed editable version-manager branch and saved PCB tab")
     args = parser.parse_args(argv)
     journal = None
     client = None
@@ -429,13 +420,18 @@ def main(argv=None):
             journal = args.evidence_dir
             for k, data in raw.items():
                 (journal / (k + ".json")).write_bytes(data)
-            client = Live(target, journal, args.easyeda, args.client_config)
-            result = apply_live(board, project, candidate, target, client)
+            assert_capture(board, target)
+            proof = read_json(args.cloud_edit_proof.read_bytes()) if args.cloud_edit_proof else None
+            if proof is not None:
+                (journal / "cloud-edit-proof.json").write_text(json.dumps(proof, indent=2), encoding="utf-8")
+            with board_editor(board, journal / "official", args.lceda, writable=True, cloud_proof=proof) as editor:
+                client = Live(editor, journal)
+                result = apply_live(board, project, candidate, target, client)
             result["candidateSha256"] = digest
             (journal / "result.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
-    except (ValueError, TypeError, KeyError, AttributeError, IndexError, OSError, subprocess.SubprocessError) as exc:
+    except (ValueError, TypeError, KeyError, AttributeError, IndexError, OSError) as exc:
         result = {"verified": False, "error": str(exc)}
         if journal is not None:
             result["evidenceDir"] = str(journal)

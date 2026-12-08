@@ -3,16 +3,22 @@ import argparse
 from collections import Counter
 from hashlib import sha256
 from pathlib import Path
-import os
-import subprocess
 
 from native_assembly import observed_state
+from official_board import board_editor, bound_snapshot, official_capture, same_snapshot
+from official_support import make_available
 from route_review import write_json
 from verify_route_copper import require_copper_inventory
 from writeback import assert_capture, assert_target, read_json, require
 
 
 FILES = ("before.json", "report.json", "after.json")
+
+
+def check_drc(editor):
+    make_available()
+    from official_eda.pcb import check_drc as native_check
+    return native_check(editor)
 
 
 def target_of(board):
@@ -30,6 +36,9 @@ def target_of(board):
 
 
 def same_board(board, probe, target):
+    if board["capture"].get("backend") == "lceda-pro":
+        same_snapshot(board, probe)
+        return
     assert_capture(probe, target)
     require(observed_state(board) == observed_state(probe), "DRC 前后或预览所用 PCB 内容不同，请重新采集")
 
@@ -58,7 +67,8 @@ def check_report(report, code, target):
 
 def read_run(directory, board):
     manifest = read_json((directory / "manifest.json").read_bytes())
-    require(manifest.get("format") == "easyeda-drc-capture-v1", "无法识别 DRC 采集清单")
+    format = manifest.get("format")
+    require(format in ("easyeda-drc-capture-v1", "lceda-drc-capture-v1"), "无法识别 DRC 采集清单")
     files = [(directory / name).read_bytes() for name in FILES]
     require({k: sha256(v).hexdigest() for k, v in zip(FILES, files)} == manifest.get("sha256"),
             "DRC 报告或前后快照的摘要发生变化")
@@ -67,30 +77,47 @@ def read_run(directory, board):
     assert_target(target_of(board), target)
     same_board(board, before, target)
     same_board(board, read_json(files[2]), target)
+    if format == "lceda-drc-capture-v1":
+        make_available()
+        from official_eda.pcb import drc_report
+
+        payload = read_json(files[1])
+        ctx = payload.get("context", {})
+        cap = official_capture(before)
+        require(all(ctx.get(k) == cap.get(k) for k in ("projectUuid", "documentUuid", "tabId", "mode", "branchUuid"))
+                and ctx.get("kind") == "pcb", "官方 DRC 结果与目标文档不符")
+        report = drc_report(payload["official"])
+        require(payload.get("review") == report, "原生 DRC 与本地审阅摘要不符")
+        return report, files[1]
     return check_report(read_json(files[1]), manifest["exitCode"], target), files[1]
 
 
-def capture_run(board, directory):
-    target = target_of(board)
-    flags = ["--project", target["projectUuid"], "--doc", target["documentUuid"], "--window", target["windowId"]]
+def capture_run(board, directory, *, editor=None, executable=None):
+    target_of(board)
+    official_capture(board)
     directory.mkdir(parents=True, exist_ok=False)
-    hashes = {}
-    for name in FILES:
-        args = ["drc", "--json"] if name == "report.json" else ["dump", "--include-copper"]
-        command = [os.environ.get("EASYEDA_BIN") or "easyeda", "pcb", *args, *flags]
-        proc = subprocess.run(command, capture_output=True, timeout=120)
-        (directory / name).write_bytes(proc.stdout)
-        (directory / (name + ".stderr")).write_bytes(proc.stderr)
-        hashes[name] = sha256(proc.stdout).hexdigest()
-        data = read_json(proc.stdout)
-        if name == "report.json":
-            exit_code = proc.returncode
-            check_report(data, exit_code, target)
-        else:
-            require(proc.returncode == 0, "PCB 快照采集失败")
-            same_board(board, data, target)
-    write_json(directory / "manifest.json", {"format": "easyeda-drc-capture-v1", "exitCode": exit_code,
-                                              "sha256": hashes})
+
+    def perform(selected):
+        before = bound_snapshot(selected, board)
+        same_snapshot(board, before)
+        write_json(directory / "before.json", before)
+        try:
+            report = check_drc(selected)
+        except ValueError as err:
+            write_json(directory / "native-error.json", {"error": str(err), "response": getattr(err, "response", None)})
+            raise
+        write_json(directory / "report.json", report)
+        after = bound_snapshot(selected, board)
+        write_json(directory / "after.json", after)
+        same_snapshot(before, after)
+
+    if editor is None:
+        with board_editor(board, directory / "official", executable) as selected:
+            perform(selected)
+    else:
+        perform(editor)
+    hashes = {name: sha256((directory / name).read_bytes()).hexdigest() for name in FILES}
+    write_json(directory / "manifest.json", {"format": "lceda-drc-capture-v1", "sha256": hashes})
     return read_run(directory, board)[0]
 
 
@@ -98,9 +125,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--board", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True, help="新的私有采集目录")
+    parser.add_argument("--lceda")
     args = parser.parse_args()
     try:
-        result = capture_run(read_json(args.board.read_bytes()), args.out)
+        result = capture_run(read_json(args.board.read_bytes()), args.out, executable=args.lceda)
         print(f"采集完成。原生 DRC {'通过' if result['passed'] else '未通过'}，共 {result['total']} 项。")
-    except (KeyError, TypeError, ValueError, OSError, subprocess.TimeoutExpired) as error:
+        raise SystemExit(0 if result["passed"] else 2)
+    except (KeyError, TypeError, ValueError, OSError) as error:
         parser.exit(1, f"DRC 采集失败：{error}\n")

@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "easyeda-schematic-orchestrator"
+version = "0.7.1"
+description = "Schematic requirements, official desktop execution and evidence review"
+requires-python = ">=3.10"
+dependencies = ["jsonschema>=4.18,<5"]
+license = "MIT"
+
+[project.urls]
+Repository = "https://github.com/HXHakf/hardware-design-workflow"
+Documentation = "https://github.com/HXHakf/hardware-design-workflow/blob/main/03-schematic/easyeda-schematic-orchestrator/docs/AI-SETUP.md"
+Issues = "https://github.com/HXHakf/hardware-design-workflow/issues"
+
+[project.scripts]
+eso = "eso.cli:main"
+
+[tool.setuptools]
+packages = ["eso", "official_eda"]
+
+[tool.setuptools.data-files]
+"share/eso/schemas" = ["schemas/*.json"]
+"share/eso/auditors" = ["extras/schematic-verified-layout/scripts/circuit_audit.py", "extras/schematic-verified-layout/scripts/readability_audit.py"]
+
+[tool.setuptools.package-data]
+eso = ["data/*.json"]
+official_eda = ["*.js"]

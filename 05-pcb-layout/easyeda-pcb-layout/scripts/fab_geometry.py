@@ -11,7 +11,7 @@ from zipfile import ZipFile
 
 from gerbonara import ExcellonFile, GerberFile
 from gerbonara.apertures import CircleAperture
-from gerbonara.graphic_objects import Flash, Line
+from gerbonara.graphic_objects import Arc, Flash, Line
 from gerbonara.layers import LayerStack
 from gerbonara.utils import MM
 
@@ -52,6 +52,7 @@ def native_layers(data, entries):
                 if ext == 'drl' or entry.get('kind') == 'drill':
                     require(re.search(r'(?m)^M48\s*$', source) and source.rstrip().endswith('M30'), f'{name} 钻孔程序不完整')
                     parsed = ExcellonFile.from_string(source)
+                    parsed.workflow_member_name = name
                     plating = re.search(r'(?:^|[_-])(NPTH|PTH)(?:[_.-]|$)', Path(name).name.upper())
                     if plating and parsed.objects:
                         require(all(o.plated is (plating[1] == 'PTH') for o in parsed.objects),
@@ -91,7 +92,7 @@ def feature(a, b, width=0, plated=None):
     return (a, b, width, plated)
 
 
-def compare_features(expected, actual, exact, label):
+def compare_features(expected, actual, exact, label, *, size_tolerance=SIZE_MM):
     # Use centre X for range lookup, including vertical / reversed strokes.
     centres = sorted(((a[0]+b[0])/2, i) for i, (a, b, _, _) in enumerate(actual))
     xs = [x for x, _ in centres]
@@ -100,19 +101,23 @@ def compare_features(expected, actual, exact, label):
         x = (a[0]+b[0])/2
         for _, i in centres[bisect_left(xs, x-XY_MM):bisect_right(xs, x+XY_MM)]:
             p, q, width, metal = actual[i]
-            if i in used or metal != plated or abs(w-width) > SIZE_MM:
+            if i in used or metal != plated or abs(w-width) > size_tolerance:
                 continue
             if (near_point(a, p) and near_point(b, q)) or (near_point(a, q) and near_point(b, p)):
                 used.add(i)
                 break
         else:
             raise ValueError(f'{label} 几何不符或缺项：{identity}')
-    require(not exact or len(used) == len(actual), f'{label} 中有未在 PCB 对应的图元')
+    if exact and len(used) != len(actual):
+        extra = [row for index, row in enumerate(actual) if index not in used]
+        raise ValueError(f'{label} 中有 {len(extra)} 处未在 PCB 对应的图元：{extra[:5]}')
     return len(used)
 
 
 def outline_check(board, layer):
     outline = board['outline']
+    if outline.get('format') == 'arc-polyline' and outline.get('nativePath'):
+        return curved_outline_check(outline, layer)
     require(outline.get('format') == 'polyline', '当前仅能逐边复核直线多边形板框')
     pts = [mil_point(*p) for p in outline['points']]
     if pts and pts[0] == pts[-1]:
@@ -132,34 +137,119 @@ def outline_check(board, layer):
     return {'edges': count, 'widthMm': max(xs)-min(xs), 'heightMm': max(ys)-min(ys)}
 
 
+def curved_outline_check(outline, layer):
+    path = outline["nativePath"]
+    start = p = mil_point(*path[:2])
+    expected, i = [], 2
+    while i < len(path):
+        command = path[i]
+        sweep = None
+        if command == "ARC":
+            sweep = number(path[i+1])
+            i += 2
+        elif command == "L":
+            i += 1
+        q = mil_point(*path[i:i+2])
+        expected.append((p, q, sweep))
+        p = q
+        i += 2
+    require(near_point(p, start) and len(expected) == len(layer.objects), "弧形板框未闭合或制造图元数不同")
+    candidates = [o.converted(MM) for o in layer.objects]
+    for p, q, sweep in expected:
+        for index, obj in enumerate(candidates):
+            if not obj.polarity_dark or isinstance(obj, Arc) != (sweep is not None) or not isinstance(obj, (Arc, Line)):
+                continue
+            forward = near_point(obj.p1, p) and near_point(obj.p2, q)
+            if not forward and not (near_point(obj.p1, q) and near_point(obj.p2, p)):
+                continue
+            if sweep is not None:
+                require(0 < abs(sweep) < 360 and p != q, "原生弧形板框几何无效")
+                scale = 0.5 / math.tan(math.radians(sweep) / 2)
+                centre = ((p[0]+q[0])/2 - (q[1]-p[1]) * scale, (p[1]+q[1])/2 + (q[0]-p[0])*scale)
+                if obj.clockwise != ((sweep < 0) == forward) or not near_point(
+                        centre, (obj.p1[0]+obj.cx, obj.p1[1]+obj.cy)):
+                    continue
+            candidates.pop(index)
+            break
+        else:
+            raise ValueError(f"CAM 板框端点、弧心或方向不同：{p} → {q}")
+    xs, ys = zip(*(mil_point(*point) for point in outline["points"]))
+    return {"edges": len(expected), "arcs": sum(s is not None for _, _, s in expected),
+            "widthMm": max(xs)-min(xs), "heightMm": max(ys)-min(ys)}
+
+
+def circular_cutout(path, ref):
+    if len(path) == 1 and isinstance(path[0], list):
+        path = path[0]
+    require(len(path) in (4, 5) and path[0] == "CIRCLE", f'{ref} 的挖槽轮廓需复核')
+    x, y, radius = map(number, path[1:4])
+    require(radius > 0, f'{ref} 的挖槽半径无效')
+    return x, y, radius
+
+
+def footprint_cutouts(comp):
+    fp = comp["footprintCutouts"]
+    require(fp["footprintUuid"] == comp["footprintIdentity"]["uuid"], '挖槽封装身份不符')
+    a = math.radians(number(comp["rotation"]))
+    co, si = math.cos(a), math.sin(a)
+
+    def project(x, y, flip):
+        x, y = x * flip[0], y * flip[1]
+        return comp["x"] + x*co-y*si, comp["y"] + x*si+y*co
+
+    known = []
+    for pad in comp["pads"]:
+        matching = [p for p in fp["templatePads"] if p["num"] == pad["padNumber"]]
+        if len(matching) == 1:
+            anchor = matching[0]
+            known.append((number(anchor["x"]), number(anchor["y"]), number(pad["x"]), number(pad["y"])))
+    transforms = {1: [(1, 1)], 2: [(-1, 1), (1, -1)]}.get(comp["layer"], ())
+    allowed = [flip for flip in transforms if known and all(
+        math.dist(project(x, y, flip), (u, v)) <= 0.101 for x, y, u, v in known)]
+    require(len(allowed) == 1, f'{comp["designator"]} 的挖槽坐标无法用焊盘定位')
+    for row in fp["shapes"]:
+        ref = f'{comp["designator"]} 挖槽 {row["id"]}'
+        x, y, radius = circular_cutout(row["path"], ref)
+        center = mil_point(*project(x, y, allowed[0]))
+        yield ref, feature(center, center, 2*radius*MIL, False)
+
+
 def board_drills(board):
     expected = []
-    for comp in board['components']:
-        for pad in comp['pads']:
-            ref = f"{comp['designator']}.{pad['padNumber']}"
-            require(pad.get('availability', {}).get('hole') == 'available' and not pad.get('captureErrors'),
-                    f'{ref} 孔形缺测')
-            hole = pad.get('hole')
-            if hole is None:
-                require(pad.get('layer') != 12, f'{ref} 多层焊盘缺少孔尺寸')
-                continue
-            require(isinstance(hole, list) and len(hole) == 3 and hole[0] in ('ROUND', 'SLOT'), f'{ref} 孔形需复核')
-            plated = pad.get('metallization')
-            require(type(plated) is bool, f'{ref} 金属化属性缺测')
-            x, y = mil_point(pad['x'], pad['y'])
-            # Raw pad hole tuple uses 10 mil, independent of board XY and via diameters (mil).
-            w, h = [number(v)*10*MIL for v in hole[1:]]
-            require(min(w, h) > 0, f'{ref} 孔径无效')
-            if hole[0] == 'ROUND':
-                require(abs(w-h) <= SIZE_MM, f'{ref} 圆孔轴长不符')
-                a = b = (x, y)
-            else:
-                require(abs(w-h) > SIZE_MM, f'{ref} 槽孔长度无效')
-                angle = math.radians(number(pad['rotation']) + (90 if h > w else 0))
-                half = abs(w-h)/2
-                dx, dy = half*math.cos(angle), half*math.sin(angle)
-                a, b = (x-dx, y-dy), (x+dx, y+dy)
-            expected.append((ref, feature(a, b, min(w, h), plated)))
+    pads = [(f"{c['designator']}.{p['padNumber']}", p) for c in board['components'] for p in c['pads']]
+    for ref, pad in pads:
+        require(pad.get('availability', {}).get('hole') == 'available' and not pad.get('captureErrors'),
+                f'{ref} 孔形缺测')
+        hole = pad.get('hole')
+        if hole is None:
+            require(pad.get('layer') != 12, f'{ref} 多层焊盘缺少孔尺寸')
+            continue
+        require(isinstance(hole, list) and len(hole) == 3 and hole[0] in ('ROUND', 'SLOT'), f'{ref} 孔形需复核')
+        plated = pad.get('metallization')
+        require(type(plated) is bool, f'{ref} 金属化属性缺测')
+        x, y = mil_point(pad['x'], pad['y'])
+        # Raw pad hole tuple uses 10 mil, independent of board XY and via diameters (mil).
+        w, h = [number(v)*10*MIL for v in hole[1:]]
+        require(min(w, h) > 0, f'{ref} 孔径无效')
+        if hole[0] == 'ROUND':
+            require(abs(w-h) <= SIZE_MM, f'{ref} 圆孔轴长不符')
+            a = b = (x, y)
+        else:
+            require(abs(w-h) > SIZE_MM, f'{ref} 槽孔长度无效')
+            angle = math.radians(number(pad['rotation']) +
+                                 (number(pad['holeRotation']) if pad.get('officialHole') else (90 if h > w else 0)))
+            half = abs(w-h)/2
+            dx, dy = half*math.cos(angle), half*math.sin(angle)
+            a, b = (x-dx, y-dy), (x+dx, y+dy)
+        expected.append((ref, feature(a, b, min(w, h), plated)))
+    for comp in board["components"]:
+        if comp.get("footprintCutouts"):
+            expected.extend(footprint_cutouts(comp))
+    for cutout in board.get("boardCutouts", []):
+        ref = cutout["primitiveId"]
+        x, y, radius = circular_cutout(cutout["source"], ref)
+        center = mil_point(x, y)
+        expected.append((ref, feature(center, center, 2*radius*MIL, False)))
     for via in board['copper']['vias']:
         p = mil_point(via['x'], via['y'])
         diameter = number(via['holeDiameter'])*MIL
@@ -170,6 +260,7 @@ def board_drills(board):
 
 def drill_check(board, drills):
     actual = []
+    via_only = []
     tools = set()
     for program in drills:
         for obj in program.objects:
@@ -178,9 +269,24 @@ def drill_check(board, drills):
             a, b = ((hole.x, hole.y), (hole.x, hole.y)) if isinstance(hole, Flash) else (hole.p1, hole.p2)
             width = hole.tool.equivalent_width(MM)
             require(width > 0, '钻刀直径无效')
-            actual.append(feature(a, b, width, hole.plated))
+            item = feature(a, b, width, hole.plated)
+            if re.search(r'(?:^|[_-])Via(?:[_.-]|$)', getattr(program, 'workflow_member_name', ''), re.I):
+                via_only.append(item)
+            else:
+                actual.append(item)
             tools.add(width)
-    compare_features(board_drills(board), actual, True, '钻孔')
+    expected = board_drills(board)
+    # LCEDA-Pro's Excellon exporter can round a 0.3048 mm tool to 0.305 mm.
+    # Keep the legacy tolerance for historical evidence and cover half the last
+    # millimetre digit for the new official capture.
+    drill_tolerance = 0.000500001 if board.get("capture", {}).get("backend") == "lceda-pro" else SIZE_MM
+    if via_only:
+        vias = {v["primitiveId"] for v in board["copper"]["vias"]}
+        compare_features([(key, shape) for key, shape in expected if key in vias], via_only, True, '独立过孔钻孔文件',
+                         size_tolerance=drill_tolerance)
+        if len(actual) + len(via_only) == len(expected):
+            actual.extend(via_only)
+    compare_features(expected, actual, True, '钻孔', size_tolerance=drill_tolerance)
     return {'round': sum(a == b for a, b, _, _ in actual), 'slots': sum(a != b for a, b, _, _ in actual),
             'plated': sum(plated for _, _, _, plated in actual), 'toolsMm': sorted(tools)}
 

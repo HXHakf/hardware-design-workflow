@@ -1,5 +1,11 @@
-# 硬件设计工作流入口
+# 嘉立创 EDA 五阶段工作流
 
-按 [README 的五阶段表](README.md#五阶段) 进入，先核对工程版本、用户的阶段目标和可用依赖。五阶段 Skill 既可通过本仓库读取，也可安装到宿主。短入口见 [hardware-design-workflow](skills/hardware-design-workflow/SKILL.md)。
+按用户要完成的阶段进入。已有可核验的需求、选型、原理图或 PCB 可以直接作为对应阶段的输入。
 
-现场原理图／PCB 操作走用户授权的 EasyEDA Pro 桌面会话。写入前确认目标、许可和可回退版本，写后保存重开并回读。代码验证优先使用离线合成测试数据。将实际工程、下载原厂资料及输出保存到独立项目目录。
+1. [用户需求](01-requirements/easyeda-hardware-requirements/SKILL.md) 将用户原话整理成可用于选型的规格和验收指标。
+2. [选型](02-part-selection/schematic-part-selection/SKILL.md) 核实工况、完整型号、封装及采购情况，交付已选和待决清单。
+3. [原理图绘制](03-schematic/easyeda-schematic-orchestrator/SKILL.md) 以已确认的电路方案和实际器件库为基础执行，并核对原理图、网表、BOM 和图面。
+4. [PCB 布局 HTML 预览](04-pcb-html-preview/easyeda-pcb-preview/SKILL.md) 从已有 PCB 快照生成交互页和候选摆位。
+5. [PCB Layout](05-pcb-layout/easyeda-pcb-layout/SKILL.md) 核验已选候选和写入范围，在桌面全在线客户端写回并复验。按授权继续局部布线或双层板制造文件检查。
+
+在每段交接中保留对应的设计版本、未决条件和现场验证状态。已有工程的目标确认、读写权限和恢复办法沿用各阶段的规则。将项目快照、工程标识和交付证据保存在 `runs/` 或工作区外的项目目录，提交时使用合成样本。

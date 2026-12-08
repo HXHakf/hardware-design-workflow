@@ -1,7 +1,6 @@
 from copy import deepcopy
 import json
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -11,6 +10,9 @@ from unittest.mock import patch
 SKILL = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SKILL / "scripts"))
 from capture_drc import capture_run, check_report, read_run, target_of
+from official_support import make_available
+make_available()
+from official_eda.pcb import drc_report
 from inspection import drc_view, track_view
 from preview import make_preview
 
@@ -65,44 +67,49 @@ class InspectionTests(unittest.TestCase):
             with self.subTest(change=change, rc=rc), self.assertRaises(ValueError):
                 check_report({**self.report, **change}, rc, target)
 
+    def official_fixture(self):
+        cap = self.board["capture"]
+        cap.update(backend="lceda-pro", sessionId=cap["windowId"], mode="online", branchUuid="branch-1",
+                   sourceBodySha256="a"*64)
+        raw = {"state":"failed","totalCount":1,"failedItems":0,"violations":[{
+            "ruleName": self.issue["rule"], "position":{"x":self.issue["x"], "y":self.issue["y"]},
+            "layerIds":[], "obj1":self.pad["primitiveId"], "explanation":self.issue["message"],
+            "net":self.issue["net"]}]}
+        ctx = {**cap,"kind":"pcb"}
+        return {"official":raw,"context":ctx,"review":drc_report(raw)}
+
     def test_preview_replays_only_an_intact_capture_of_the_same_board(self):
-        def call(argv, **kwargs):
-            drc = "drc" in argv
-            return subprocess.CompletedProcess(argv, int(drc), json.dumps(self.report if drc else self.board).encode(), b"")
-        with tempfile.TemporaryDirectory() as tmp, patch("capture_drc.subprocess.run", side_effect=call) as run:
+        report = self.official_fixture()
+        with tempfile.TemporaryDirectory() as tmp, patch("capture_drc.bound_snapshot", return_value=self.board), \
+                patch("capture_drc.check_drc", return_value=report):
             root = Path(tmp)
             board_path, bundle = root / "board.json", root / "capture"
             board_path.write_text(json.dumps(self.board))
-            capture_run(self.board, bundle)
-            self.assertEqual([c.args[0][2] for c in run.call_args_list], ["dump", "drc", "dump"])
-            for call_args in run.call_args_list:
-                argv = call_args.args[0]
-                for flag, key in (("--project", "projectUuid"), ("--doc", "documentUuid"), ("--window", "windowId")):
-                    self.assertEqual(argv[argv.index(flag)+1], self.board["capture"][key])
+            capture_run(self.board, bundle, editor=object())
             page = make_preview(board_path, None, root/"preview", drc_run=bundle)
             self.assertNotIn(self.issue["message"], page.read_text())
             self.assertEqual(page.with_name("drc.json").read_bytes(), (bundle/"report.json").read_bytes())
+            self.assertEqual(read_run(bundle, self.board)[0], report["review"])
             reopened = deepcopy(self.board)
-            reopened["capture"]["windowId"] = "second-window"
-            self.assertEqual(read_run(bundle, reopened)[0], self.report)
-            with self.assertRaises(FileExistsError):
-                capture_run(self.board, bundle)
+            reopened["capture"].update(windowId="other", sessionId="other")
+            with self.assertRaisesRegex(ValueError, "会话"):
+                read_run(bundle, reopened)
             revised = deepcopy(self.board)
             revised["routedLines"] += 1
-            with self.assertRaisesRegex(ValueError, "PCB 内容不同"):
+            with self.assertRaisesRegex(ValueError, "PCB 改变"):
                 read_run(bundle, revised)
             (bundle/"report.json").write_bytes(b"{}")
             with self.assertRaisesRegex(ValueError, "摘要"):
                 read_run(bundle, self.board)
 
     def test_board_changed_during_native_check_keeps_evidence_without_certifying_it(self):
+        report = self.official_fixture()
         changed = deepcopy(self.board)
         changed["components"][0]["pads"][0]["net"] = "changed-during-check"
-        raw = [(0, self.board), (1, self.report), (0, changed)]
-        replies = [subprocess.CompletedProcess([], code, json.dumps(value).encode(), b"") for code, value in raw]
-        with tempfile.TemporaryDirectory() as tmp, patch("capture_drc.subprocess.run", side_effect=replies):
+        with tempfile.TemporaryDirectory() as tmp, patch("capture_drc.bound_snapshot", side_effect=[self.board, changed]), \
+                patch("capture_drc.check_drc", return_value=report):
             directory = Path(tmp) / "capture"
-            with self.assertRaisesRegex(ValueError, "PCB 内容不同"):
-                capture_run(self.board, directory)
+            with self.assertRaisesRegex(ValueError, "PCB 改变"):
+                capture_run(self.board, directory, editor=object())
             self.assertTrue((directory / "after.json").is_file())
             self.assertFalse((directory / "manifest.json").exists())

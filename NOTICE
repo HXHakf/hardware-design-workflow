@@ -1,12 +1,11 @@
-This project reuses the EasyEDA Schematic Orchestrator workflow and interfaces
-to easyeda-agent. Install their runtimes from their upstream repositories:
-
-https://github.com/HXHakf/easyeda-schematic-orchestrator
+This project interoperates with easyeda-agent by zhoushoujianwork and contributors:
 https://github.com/zhoushoujianwork/easyeda-agent
 
-The PCB planner, routing and fabrication rules, and the field-visualization
-template incorporate work from donghuixin/low-power-iot-hardware-design.
-The preview includes Three.js r170. For the exact upstream revisions and
-license texts, see 05-pcb-layout/easyeda-pcb-layout/assets/UPSTREAM.md and its
-adjacent license files. Manufacturer documentation is linked in the relevant
-sources.
+The CLI, daemon, Connector extension, API catalog and upstream Skill remain
+separately distributed upstream. No compiled Connector or drawing engine is
+bundled here. Offline tests exercise its publicly documented composition and
+Connectivity IR interfaces using synthetic data.
+
+Upstream's overall MIT license has an Apache-2.0 exception for its beautify
+components. Redistribution of upstream bundles requires upstream LICENSE and
+NOTICE; see 03-schematic/easyeda-schematic-orchestrator/docs/RESEARCH.md. Manufacturer documents are linked, not redistributed.
