@@ -2,7 +2,9 @@
 
 面向嘉立创 EDA 专业版的 Agent Skills。从一句需求、已有 BOM、原理图或 PCB 接手，把设计条件、图纸版本和检查记录交给下一阶段。
 
-[跑一次离线演示](#离线体验) · [查看五阶段](#五阶段) · [安装 Skill](#安装与项目依赖)
+[![Python](https://img.shields.io/badge/Python-%E2%89%A53.10-162823?style=flat-square&logo=python&logoColor=dbe893)](https://www.python.org/) [![Skills](https://img.shields.io/badge/Skills-6-162823?style=flat-square&logoColor=dbe893)](skills/hardware-design-workflow/SKILL.md) [![PCB 回归](https://img.shields.io/badge/PCB_%E5%9B%9E%E5%BD%92-70_%E9%A1%B9-162823?style=flat-square&logoColor=dbe893)](docs/validation.md) [![EasyEDA Pro](https://img.shields.io/badge/EasyEDA_Pro-162823?style=flat-square&logoColor=dbe893)](https://pro.lceda.cn/) [![License](https://img.shields.io/badge/license-MIT-162823?style=flat-square)](LICENSE)
+
+[跑一次离线演示](#离线体验) · [查看五阶段](#五阶段) · [安装 Skill](#安装与项目依赖) · [验证记录](#验证记录)
 
 ## 合成板实录
 
