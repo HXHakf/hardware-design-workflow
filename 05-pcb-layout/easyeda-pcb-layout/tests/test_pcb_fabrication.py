@@ -5,7 +5,6 @@ from io import BytesIO
 import json
 from pathlib import Path
 import re
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -16,10 +15,12 @@ SKILL = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SKILL/'scripts'))
 HAS_CAM = find_spec('gerbonara') is not None
 if HAS_CAM:
-    from fab_geometry import inspect_gerber, native_layers
+    from assembly_review import evaluate as assembly_review
+    from fab_geometry import board_drills, inspect_gerber, native_layers
     from fab_preflight import capture, check_desktop, evaluate, online_mode, placement_check, receipt
     from fab_review import review_rows
     from fab_silk import silk_review
+    from official_cam import compare_silk_shift
 
 
 def gerber(layer, ops):
@@ -70,6 +71,48 @@ class FabTests(unittest.TestCase):
         files = {**self.files, **changes}
         return inspect_gerber(*archive({k: v for k, v in files.items() if v is not None}), self.b)
 
+    def test_assembly_variant_bom_and_placement_with_dnp(self):
+        self.b['components'].append(dict(self.b['components'][0], designator='R2'))
+        board = json.dumps(self.b).encode()
+        selection = {'schemaVersion': 1, 'variant': 'bench',
+                     'boardSha256': sha256(board).hexdigest(), 'designators': {'U1': 'SMT', 'R2': 'DNP'},
+                     'materials': {'U1': {'Manufacturer Part': 'Exact-MPN'}}}
+        bom = b'Designator\tManufacturer Part\nU1\tExact-MPN\n'
+        cpl = ('Designator\tMid X\tMid Y\tRef X\tRef Y\tLayer\tRotation\tSMD\n'
+               'U1\t1.57mm\t1.27mm\t1.27mm\t1.27mm\tB\t270\tYes\n')
+        result, _ = assembly_review(board, selection, bom, cpl.encode('utf-16'), 'Designator')
+        self.assertEqual(result['dnpRefs'], ['R2'])
+        self.assertEqual(result['placement']['midRefOffsetsMm'], {'U1': [0.3, 0]})
+        with self.assertRaisesRegex(ValueError, 'BOM 变体位号'):
+            assembly_review(board, selection, bom + b'R2\tExtra-MPN\n', cpl.encode('utf-16'), 'Designator')
+        with self.assertRaisesRegex(ValueError, '旋转角'):
+            assembly_review(board, selection, bom, cpl.replace('270', '90').encode('utf-16'), 'Designator')
+        with self.assertRaisesRegex(ValueError, 'UTF-16LE'):
+            assembly_review(board, selection, bom, cpl.encode(), 'Designator')
+        with self.assertRaisesRegex(ValueError, '变体 BOM 型号'):
+            assembly_review(board, selection, bom.replace(b'Exact-MPN', b'Other-MPN'), cpl.encode('utf-16'), 'Designator')
+        full = cpl + 'R2\t1.57mm\t1.27mm\t1.27mm\t1.27mm\tB\t270\tYes\n'
+        with self.assertRaisesRegex(ValueError, "官方变体证据"):
+            assembly_review(board, selection, bom, full.encode('utf-16'), 'Designator', full_placement=True)
+
+    def test_footprint_cutout_requires_bound_template_and_observed_pad_transform(self):
+        part = self.b['components'][0]
+        part.update(layer=1, footprintIdentity={'uuid': 'fixture-fp'}, footprintCutouts={
+            'footprintUuid': 'fixture-fp', 'templatePads': [
+                {'num': part['pads'][0]['padNumber'], 'x': 0, 'y': 0}],
+            'shapes': [{'id': 'cutout-1', 'path': [['CIRCLE', 20, 10, 11.811]]}],
+        })
+        key, (a, b, width, plated) = board_drills(self.b)[-1]
+        self.assertEqual(key, 'U1 挖槽 cutout-1')
+        self.assertEqual(a, b)
+        self.assertAlmostEqual(a[0], 1.524)
+        self.assertAlmostEqual(a[1], 0.762)
+        self.assertAlmostEqual(width, 0.6, places=5)
+        self.assertFalse(plated)
+        part['pads'][0]['x'] += 10
+        with self.assertRaisesRegex(ValueError, '挖槽坐标'):
+            board_drills(self.b)
+
     def silk_sample(self, graphic, text=None, layer=3):
         # A visible manual label and two crossing letter strokes. All coordinates
         # are native Gerber 4:5 mm except the PCB dump's mil text envelope.
@@ -96,6 +139,18 @@ class FabTests(unittest.TestCase):
         self.assertEqual([(r['label'],r['strokes']) for r in face['rows']], [('X',2)])
         self.assertEqual(result['sides']['bottom']['graphicObjects'], 1)
 
+    def test_official_cam_shift_rejects_unrelated_geometry(self):
+        graphic = 'G04 Circle Start*\nX310000Y310000D03*\nG04 Circle End*'
+        self.silk_sample(graphic, 'X100000Y100000D02*\nX200000Y200000D01*')
+        old = archive(self.files)[0]
+        self.silk_sample(graphic, 'X125400Y100000D02*\nX225400Y200000D01*')
+        self.assertEqual(compare_silk_shift(old, archive(self.files)[0], 0.254, 0, 'gto')['translatedObjects'], 1)
+        with self.assertRaisesRegex(ValueError, 'translate'):
+            compare_silk_shift(old, archive(self.files)[0], 0.508, 0, 'gto')
+        self.files['TopLayer.GTL'] = gerber('TopLayer', 'X0Y0D03*')
+        with self.assertRaisesRegex(ValueError, 'Unrelated CAM layer'):
+            compare_silk_shift(old, archive(self.files)[0], 0.254, 0, 'gto')
+
     def test_silk_intersection_blocks_preflight_independently_of_drc(self):
         self.silk_sample('X150000Y150000D03*', layer=4)
         with tempfile.TemporaryDirectory() as tmp:
@@ -109,6 +164,17 @@ class FabTests(unittest.TestCase):
             self.assertEqual((row['side'], row['strokes'], row['status']), ('bottom',2,'overlap'))
             self.assertIn('mask-gbo', page.read_text())
             self.assertIn('url(#gbo-PolygonModel)', page.read_text())
+
+    def test_moving_the_printed_label_clears_the_same_cam_overlap(self):
+        shape = 'X150000Y100000D03*'
+        self.silk_sample(shape, 'X100000Y100000D02*\nX200000Y100000D01*', layer=4)
+        original = archive(self.files)[0]
+        self.assertEqual(self.silk_result()['status'], 'overlap')
+        self.silk_sample(shape, 'X100000Y150800D02*\nX200000Y150800D01*', layer=4)
+        repaired = archive(self.files)[0]
+        changed = compare_silk_shift(original, repaired, 0, 0.508, 'gbo')
+        self.assertEqual(changed['translatedObjects'], 1)
+        self.assertEqual(self.silk_result()['status'], 'screened')
 
     def test_stroke_widths_tangency_and_overlapping_empty_bounds(self):
         text = 'X100000Y100000D02*\nX200000Y100000D01*'
@@ -253,27 +319,43 @@ class FabTests(unittest.TestCase):
                 'artifactSize':len(data), 'unit':'mm', 'semanticSha256':self.b['semanticSha256'],
                 'exportContext':self.b['capture'], 'content':rows}
 
-    def fake_cli(self, argv, **kwargs):
-        if argv[1] == 'health':
-            w = {'windowId':self.desktop['windowId'], 'host':{'kind':'electron'},
-                 'context':self.desktop['context'], 'easyedaVersion':'fixture'}
-            return subprocess.CompletedProcess(argv, 0, json.dumps({'found':{'raw':{'windows':[w]}}}).encode())
-        for flag, key in [('--project','projectUuid'),('--doc','documentUuid'),('--window','windowId')]:
-            self.assertEqual(argv[argv.index(flag)+1], self.b['capture'][key])
-        cmd = argv[2]
-        obj = self.drc if cmd == 'drc' else self.b
-        if cmd in ('export-gerber','export-placement'):
-            data, rows = archive(self.files) if cmd == 'export-gerber' else (self.csv, self.rows)
-            name = argv[argv.index('--out')+1]
-            (kwargs['cwd']/name).write_bytes(data)
-            obj = {'ok':True, 'result':self.make_receipt(data, Path(name).suffix[1:], rows)}
-        data = json.dumps(obj).encode()
-        if 'stdout' in kwargs:
-            kwargs['stdout'].write(data)
-        return subprocess.CompletedProcess(argv, int(cmd == 'drc' and not self.drc['passed']), data, b'')
+    def old_capture_fixture(self, board_path, run, placement, *, fail_gerber=False):
+        from capture_drc import FILES as DRC_FILES
+        from fab_preflight import OUTPUTS, evidence_names
+
+        run.mkdir()
+        board_bytes = board_path.read_bytes()
+        (run/'board.json').write_bytes(board_bytes)
+        (run/'after.json').write_bytes(board_bytes)
+        (run/'after.stderr').touch()
+        (run/'desktop.json').write_text(json.dumps(self.desktop))
+        drc = run/'drc'
+        drc.mkdir()
+        values = [self.b, self.drc, self.b]
+        for path, value in zip(DRC_FILES, values):
+            (drc/path).write_text(json.dumps(value))
+            (drc/(path+'.stderr')).touch()
+        (drc/'manifest.json').write_text(json.dumps({
+            'format':'easyeda-drc-capture-v1', 'exitCode':int(not self.drc['passed']),
+            'sha256':{path:sha256((drc/path).read_bytes()).hexdigest() for path in DRC_FILES}}))
+        codes = {'gerber': int(fail_gerber)}
+        if placement:
+            codes['placement'] = 0
+        for kind, code in codes.items():
+            (run/(kind+'.stderr')).touch()
+            if code:
+                (run/(kind+'.json')).write_text('{}')
+                continue
+            data, rows = archive(self.files) if kind=='gerber' else (self.csv,self.rows)
+            path = run/OUTPUTS[kind]
+            path.write_bytes(data)
+            (run/(kind+'.json')).write_text(json.dumps({
+                'ok':True, 'result':self.make_receipt(data,path.suffix[1:],rows)}))
+        (run/'manifest.json').write_text(json.dumps({'format':'easyeda-fab-capture-v1',
+            'exitCodes':codes, 'sha256':{path:sha256((run/path).read_bytes()).hexdigest() for path in evidence_names(codes)}}))
 
     def test_capture_replay_drc_failure_and_changed_board(self):
-        with tempfile.TemporaryDirectory() as tmp, patch('subprocess.run', side_effect=self.fake_cli):
+        with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             config = root/'config.json'
             config.write_text(json.dumps({'type':'ONLINE'}))
@@ -284,14 +366,14 @@ class FabTests(unittest.TestCase):
                     self.drc.update(passed=False, nativeResult={'passed':False}, counts={'connection':1},
                                     violations=[{'rule':'connection'}], total=1)
                 run = root/name
-                capture(board_path, run, placement, config)
+                self.old_capture_fixture(board_path, run, placement)
                 result = evaluate(run, self.b, images=run)
                 self.assertEqual(result['status'], 'blocked' if placement else 'checks-passed')
                 self.assertEqual('placement' in result, placement)
                 self.assertTrue(result['gerber']['passed'])
                 self.assertTrue((run/'bottom.svg').is_file())
                 with self.assertRaises(FileExistsError):
-                    capture(board_path, run, placement, config)
+                    self.old_capture_fixture(board_path, run, placement)
             other = deepcopy(self.b)
             other['components'][0]['x'] += 1
             with self.assertRaisesRegex(ValueError, '内容不同'):
@@ -301,19 +383,14 @@ class FabTests(unittest.TestCase):
                 evaluate(run)
 
     def test_failure_of_one_export_keeps_the_other_verdict(self):
-        def fail_gerber(argv, **kwargs):
-            if 'export-gerber' in argv:
-                kwargs['stderr'].write(b'unsupported')
-                return subprocess.CompletedProcess(argv, 1, b'', b'unsupported')
-            return self.fake_cli(argv, **kwargs)
-        with tempfile.TemporaryDirectory() as tmp, patch('subprocess.run', side_effect=fail_gerber):
+        with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             config = root/'config.json'
             config.write_text(json.dumps({'type':'ONLINE'}))
             board_path = root/'board.json'
             board_path.write_text(json.dumps(self.b))
             run = root/'capture'
-            capture(board_path, run, True, config)
+            self.old_capture_fixture(board_path, run, True, fail_gerber=True)
             result = evaluate(run, review_out=root/'failed.html')
             self.assertFalse((root/'failed.html').exists())
             self.assertTrue(result['drc']['passed'])
@@ -327,8 +404,7 @@ class FabTests(unittest.TestCase):
         board = root/'input.json'
         board.write_text(json.dumps(self.b))
         run = root/'capture'
-        with patch('subprocess.run', side_effect=self.fake_cli):
-            capture(board, run, placement, config)
+        self.old_capture_fixture(board, run, placement)
         return run
 
     def test_replay_review_binds_drc_and_layer_artwork(self):

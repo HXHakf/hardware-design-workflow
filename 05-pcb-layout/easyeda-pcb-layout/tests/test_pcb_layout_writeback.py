@@ -5,13 +5,10 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
-from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import board_model
-import desktop_online
-import online_copper
 import writeback as wb
 
 
@@ -213,6 +210,32 @@ class PlacementWriteback(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.verify(fresh)
 
+    def test_materialized_copper_resolves_only_its_exact_native_parent(self):
+        self.board["capture"]["backend"] = "lceda-pro"
+        parent = {"primitiveId": "unrelated-pour", "layer": 1, "net": "isolated-net"}
+        fill = {"primitiveId": "fill-instance", "pourPrimitiveId": "unrelated-pour", "layer": 1, "pourFills": []}
+        self.board["copper"]["pours"] = [parent]
+        self.board["copper"]["poured"] = [fill]
+
+        def move():
+            self.select()
+            self.coords("J1", 30, 220, 180)
+            return self.plan()
+
+        self.assertEqual([x["ref"] for x in move()["moves"]], ["J1"])
+        with patch.dict(parent, net="SDA"):
+            with self.assertRaisesRegex(ValueError, "existing copper"):
+                move()
+        with patch.dict(fill, pourPrimitiveId="missing"):
+            with self.assertRaisesRegex(ValueError, "parent pour"):
+                move()
+        with patch.dict(fill, layer=2):
+            with self.assertRaisesRegex(ValueError, "parent pour"):
+                move()
+        with patch.dict(fill, net="SDA"):
+            with self.assertRaisesRegex(ValueError, "nets disagree"):
+                move()
+
     def test_stop_on_stale_baseline_or_after_a_partial_move(self):
         self.coords("J1", 30, 220, 180)
         self.coords("U2", 700, 220, 0)
@@ -228,17 +251,18 @@ class PlacementWriteback(unittest.TestCase):
         live.modify.assert_called_once()
         live.save_reload.assert_not_called()
 
-    def test_live_refuses_false_save_and_unverified_modify(self):
-        client = wb.Live(self.target, Path("."), "easyeda")
-        client.action_result = Mock(return_value={"saved": "true"})
-        client.command = Mock()
-        with self.assertRaisesRegex(ValueError, "saved:true"):
-            client.save_reload()
-        client.command.assert_not_called()
-        self.coords("J1", 30, 220, 180)
-        client.action_result.return_value = {"verified": True, "applied": ["x"], "notApplied": ["y"]}
-        with self.assertRaisesRegex(ValueError, "partial"):
-            client.modify(self.plan()["moves"][0])
+    def test_official_save_failure_does_not_reopen(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory)/"board.epcb2"
+            source.write_bytes(b"baseline")
+            editor = Mock()
+            editor.save.side_effect = ValueError("mode changed before native save")
+            with patch("writeback.source_file", return_value=source):
+                live = wb.Live(editor, Path(directory))
+            live.mutation_attempted = True
+            with self.assertRaisesRegex(ValueError, "mode changed"):
+                live.save_reload()
+            editor.reopen_local.assert_not_called()
 
     def rejected_without_mutation(self, message):
         live = Mock()
@@ -330,24 +354,22 @@ class PlacementWriteback(unittest.TestCase):
         self.coords("J1", 30, 220, 180)
         self.rejected_without_mutation("丝印文字清单缺测")
 
-    def test_track_and_recovery_receipts_require_exact_ids_and_geometry(self):
-        cap = self.board["capture"]
-        receipt = dict(windowId=cap["windowId"],context=cap,mutationContextAvailable=True,mutationContext=cap,ok=True)
-        opt = SimpleNamespace(action="track",easyeda="test-cli",client_config=None,net="CC1", layer=1, width=10,
-                              x1=10,y1=20,x2=40,y2=60, ids="test-a,test-b")
-        track = dict(primitiveId="new", net="CC1",layer=1,lineWidth=10,start={"x":10,"y":20},end={"x":40,"y":60})
-        removed = dict(count=2,removed=[dict(primitiveId=k,kind="track") for k in ("test-a","test-b")])
-        for action, result, ok in (("track",track,True), ("track",{**track,"net":"CC2"},False),
-                ("track-delete",removed,True), ("track-delete",{**removed,"notDeleted":["test-b"]},False)):
-            opt.action = action
-            payload = json.dumps({**receipt,"result":result}).encode()
-            with patch("online_copper.desktop_target"), patch("subprocess.run", return_value=Mock(stdout=payload)) as run, patch("builtins.print"):
-                if ok:
-                    online_copper.execute(self.board,opt)
-                else:
-                    with self.assertRaises(ValueError):
-                        online_copper.execute(self.board,opt)
-                self.assertEqual(run.call_args.args[0][-6:], ["--project",cap["projectUuid"],"--doc",cap["documentUuid"],"--window",cap["windowId"]])
+    def test_track_and_recovery_require_exact_ids_and_geometry(self):
+        from online_copper import check_track_delta
+        from online_copper import track_fields
+        before = copy.deepcopy(self.board)
+        track = {**track_fields("CC1",1,10,[10,20],[40,60]),"primitiveId":"physical-track"}
+        after = copy.deepcopy(before)
+        after["copper"]["lines"] = [track]
+        after["routedLines"] = 1
+        check_track_delta(before, after, [track])
+        with self.assertRaisesRegex(ValueError, "网络"):
+            check_track_delta(before, after, [{**track,"net":"CC2"}])
+        with self.assertRaisesRegex(ValueError, "端点"):
+            check_track_delta(before, after, [{**track,"startX":11}])
+        check_track_delta(after, before, [], ["physical-track"])
+        with self.assertRaisesRegex(ValueError, "清单|线段"):
+            check_track_delta(after, before, [], ["wrong-id"])
 
     def test_measured_silk_position_rechecked_after_placement(self):
         self.coords("C1", 398, 344, 90)  # 10 mil translation
@@ -374,69 +396,26 @@ class PlacementWriteback(unittest.TestCase):
         self.coords("C1", 510, 340, 90)
         self.rejected_without_mutation("中途冲突")
 
-    def test_online_guard_for_every_copper_action(self):
+    def test_official_readback_rejects_wrong_mode_branch_tab_and_project(self):
         cap = self.board["capture"]
-        window = dict(windowId=cap["windowId"], host={"kind":"electron"}, easyedaVersion="fixture", context=cap)
-        with tempfile.TemporaryDirectory() as d:
-            config = Path(d)/"config.json"
-            config.write_text('{"type":"ONLINE"}')
-            for why in ("offline", "browser", "project", "doc", "tab", "window", "duplicate-window"):
-                with self.subTest(why=why):
-                    w = copy.deepcopy(window)
-                    config.write_text(json.dumps(dict(type="OFFLINE" if why=="offline" else "ONLINE")))
-                    if why=="browser":
-                        w["host"]["kind"] = "browser"
-                    for case, field in (("project","projectUuid"), ("doc","documentUuid"), ("tab","tabId")):
-                        if why==case:
-                            w["context"][field]="wrong"
-                    if why=="window":
-                        w["windowId"]="wrong"
-                    rows = [w,w] if why=="duplicate-window" else [w]
-                    for action in ("track", "track-delete", "save", "reload"):
-                        opt=SimpleNamespace(action=action, easyeda="test-cli", client_config=config, ids="known",
-                                            net="fixture", layer=1, width=10, x1=0, y1=0, x2=10, y2=10)
-                        with patch("subprocess.run", return_value=Mock(stdout=json.dumps(dict(found=dict(raw=dict(windows=rows)))).encode())) as run:
-                            with self.assertRaises(ValueError):
-                                online_copper.execute(self.board, opt)
-                            self.assertEqual([c.args[0] for c in run.call_args_list], [["test-cli","health"]])
-            config.write_text('{"type":"ONLINE"}')
-            with patch("subprocess.run", return_value=Mock(stdout=json.dumps(dict(found=dict(raw=dict(windows=[window])))).encode())):
-                self.assertEqual(desktop_online.desktop_target(self.board, config, "test-cli")["workMode"], "ONLINE")
+        cap.update(backend="lceda-pro", sessionId=cap["windowId"], mode="online", branchUuid="test-branch",
+                   sourceBodySha256="a"*64)
+        fresh = copy.deepcopy(self.board)
+        wb.assert_readback_identity(self.board, fresh)
+        for key in ("mode", "branchUuid", "tabId", "documentUuid", "projectUuid"):
+            with self.subTest(key=key):
+                drift = copy.deepcopy(fresh)
+                drift["capture"][key] = "other"
+                with self.assertRaisesRegex(ValueError, "不同"):
+                    wb.assert_readback_identity(self.board, drift)
 
-    def test_placement_rechecks_mode_before_modify_save_and_reload(self):
-        client = wb.Live(self.target, Path("."), "fixture-cli")
-        client.board = self.board
-        client.command = Mock()
-        client.guard = Mock(side_effect=ValueError("mode changed"))
-        with self.assertRaisesRegex(ValueError,"mode changed"):
-            client.modify(dict(primitiveId="x",patch={}))
-        with self.assertRaisesRegex(ValueError,"mode changed"):
-            client.save_reload()
-        client.command.assert_not_called()
-        client.guard.side_effect = [None, ValueError("mode changed")]
-        client.command.return_value = dict(ok=True,windowId=self.target["windowId"],context=self.board["capture"],result={"saved":True})
-        with self.assertRaisesRegex(ValueError,"mode changed"):
-            client.save_reload()
-        self.assertEqual([c.args[0] for c in client.command.call_args_list], ["save"])
-
-    def test_mutation_receipt_and_reopened_tab_must_match_health_and_readback(self):
-        client = wb.Live(self.target, Path("."), "fixture-cli")
-        client.board = self.board
-        client.guard = Mock()
-        cap = self.board["capture"]
-        receipt = dict(ok=True,windowId=cap["windowId"],context=cap,mutationContextAvailable=True,mutationContext=cap,result={"saved":True})
-        for key in ("context","mutationContext"):
-            wrong = {**receipt, key: {**cap,"tabId":"other"}}
-            client.command = Mock(return_value=wrong)
-            with self.assertRaisesRegex(ValueError,"标签页"):
-                client.action_result("save",["pcb","save"])
-            with patch("online_copper.desktop_target"), patch("subprocess.run", return_value=Mock(stdout=json.dumps(wrong).encode())), patch("builtins.print"):
-                with self.assertRaisesRegex(ValueError,"标签页"):
-                    online_copper.execute(self.board,SimpleNamespace(action="save",client_config=None,easyeda="test-cli"))
-        client.reloaded_tab = "fresh-tab"
-        client.command = Mock(return_value=self.board)
-        with self.assertRaisesRegex(ValueError,"重开回执"):
-            client.capture(self.board,"after-reload")
+    def test_official_writes_refuse_legacy_capture_before_editor_lookup(self):
+        from official_board import board_editor
+        with patch("official_board.make_available") as client:
+            with self.assertRaisesRegex(ValueError, "历史快照"):
+                with board_editor(self.board, writable=True):
+                    self.fail("unexpected official editor")
+            client.assert_not_called()
 
     def test_cli_requires_same_selected_file_and_new_directory(self):
         with tempfile.TemporaryDirectory() as d:

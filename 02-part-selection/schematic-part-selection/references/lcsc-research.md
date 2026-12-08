@@ -2,7 +2,7 @@
 
 ## 用 Agent Reach 找料
 
-使用当前环境的网页搜索和阅读工具。已安装 Agent Reach 的环境可读取其 Skill，并用 Exa 搜索入口 `mcporter`；也可直接访问立创商城国内站和原厂页面。组合国内站域名、功能、关键参数、品牌或完整料号。搜索词仅包含完成查料所需的公开器件信息。遇到限流或读取失败时，先试已配置的其他 Agent Reach 后端，再按当前环境约定读取国内站公开 HTML、PDF 或其他公开结果。交易字段仍缺失时，按下文继续核实。
+加载当前环境的 `agent-reach` Skill。先找已配置的网页搜索和读取后端，本机常用 Exa 搜索入口是 `mcporter`。组合国内站域名、功能、关键参数、品牌或完整料号。搜索词仅包含完成查料所需的公开器件信息。遇到限流或读取失败时，先试已配置的其他 Agent Reach 后端，再按当前环境约定读取国内站公开 HTML、PDF 或其他公开结果。交易字段仍缺失时，按下文继续核实。
 
 ```bash
 mcporter call exa.web_search_exa query='site:item.szlcsc.com 3.3V 1A 降压 同步 低静态电流' numResults=6

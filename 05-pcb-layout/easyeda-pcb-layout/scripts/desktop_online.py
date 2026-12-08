@@ -1,11 +1,5 @@
-"""Bind a PCB operation to the local Pro desktop window and its online configuration."""
+"""Identity and strict JSON helpers, including historical preflight replay."""
 import json
-import os
-from pathlib import Path
-import subprocess
-
-
-DEFAULT_CONFIG = Path.home() / 'Documents' / 'LCEDA-Pro' / 'config.json'
 
 
 class Refused(ValueError):
@@ -27,13 +21,6 @@ def assert_tab(context, capture):
     assert_target(context, capture)
     require(isinstance(capture.get("tabId"), str) and bool(capture["tabId"].strip())
             and context.get("tabId") == capture["tabId"], "PCB 标签页回执与目标不符")
-
-
-def reloaded_tab(context, target):
-    assert_target(context, target)
-    tab = context.get("tabId")
-    require(isinstance(tab, str) and tab.strip(), "重开回执缺少 PCB 标签页")
-    return tab
 
 
 def read_json(data):
@@ -67,15 +54,3 @@ def check_desktop(desktop, board):
             and desktop['context'].get('tabId') == board['capture'].get('tabId'), '需要本机专业版中活动的目标 PCB')
     require(desktop.get('workMode') == 'ONLINE', '采集缺少本机全在线模式证据')
     return desktop
-
-
-def desktop_target(board, config=DEFAULT_CONFIG, executable=None):
-    result = subprocess.run([executable or os.environ.get('EASYEDA_BIN') or 'easyeda', 'health'],
-                            capture_output=True, timeout=30, check=True)
-    windows = read_json(result.stdout)['found']['raw']['windows']
-    matches = [w for w in windows if w['windowId'] == board['capture']['windowId']]
-    require(len(matches) == 1, '目标客户端窗口未连接')
-    window = matches[0]
-    return check_desktop({'hostKind': window['host']['kind'], 'windowId': window['windowId'],
-                          'version': window['easyedaVersion'], 'workMode': online_mode(config),
-                          'context': window['context']}, board)

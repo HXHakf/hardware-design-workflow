@@ -40,7 +40,8 @@ def requests_from(path):
 def run_report(command, directory, output, inputs):
     args = [os.environ.get("EASYEDA_BIN") or "easyeda", "pcb", "route", *command, "--out", output]
     try:
-        result = subprocess.run(args, cwd=directory, capture_output=True, text=True, timeout=180)
+        result = subprocess.run(args, cwd=directory, capture_output=True, text=True, timeout=180,
+                                env={**os.environ, "EASYEDA_NO_AUTOSTART": "1"})
     except subprocess.TimeoutExpired as error:
         raise ValueError(f"{output} 在 180 秒内没有返回布线报告") from error
     report_path = directory / output

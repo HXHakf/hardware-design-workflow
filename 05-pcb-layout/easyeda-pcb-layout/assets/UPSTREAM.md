@@ -1,5 +1,7 @@
-# 上游组件来源与许可
+# 预览器来源
 
-1. **2D/3D 交互式布局预览器**：页面布局、交互、规则评估、卫星贴放、拥挤度估算和三维视图基于 [donghuixin/low-power-iot-hardware-design 的 layout-planner](https://github.com/donghuixin/low-power-iot-hardware-design/tree/4fff957e5804de1078efa64dd1fb8edc8e7f66cc/assets/layout-planner)（固定在 `4fff957e5804de1078efa64dd1fb8edc8e7f66cc`），本地适配嘉立创 EDA 专业版快照（源码位于 `js/`），同时保留原生纯概念试排单页 `assets/layout-planner.html`（`3b04fb20`）。
-2. **嘉立创工艺加价核查、代码化布线评分/局部修复/铜皮反作弊、2D/3D 物理场验证器与按需规则详规**：`scripts/` 中的 `fab_rules.py`、`route_lint.py`、`route_principles.py`、`route_fix.py`、`design_gate.py`、`power_copper.py`、`copper_area_review.py`、`length_match.py`、`layout_lint.py`、`extract_copper.py`、`epro_import.py`、`finish_lint.py`、`make_layout_project.py`（另含本地桥接 `epro_to_verifier.py`、`auto_constraints.py`），`references/` 中的 `14-routing-practice.md`、`16-routing-constraints.md`、`17-routing-principles.md`、`18-routing-philosophy.md`、`19-design-gate.md`（以及同步至 `easyeda-schematic-orchestrator/references/` 的 `04-schematic-signals.md`、`09-schematic-readability.md`），及 `assets/fab-profiles/jlcpcb.json`、`assets/layout-verifier.html`、`assets/routing/constraints.schema.json`、`assets/routing/constraints-example.json` 引自 [donghuixin/low-power-iot-hardware-design](https://github.com/donghuixin/low-power-iot-hardware-design)（提交 `3b04fb20e1d52e23682a7ffae6347ec6d31f7cbe`，MIT 许可，详见 [UPSTREAM-LICENSE](UPSTREAM-LICENSE)）。
-3. **三维渲染**：沿用随附的 [Three.js](https://github.com/mrdoob/three.js/tree/r170) r170（本地副本和 MIT 许可位于 [vendor](vendor/)，生成的 HTML 内嵌两份许可）。
+页面布局、交互、规则评估、卫星贴放、拥挤度估算和三维视图基于 [donghuixin/low-power-iot-hardware-design 的 layout-planner](https://github.com/donghuixin/low-power-iot-hardware-design/tree/4fff957e5804de1078efa64dd1fb8edc8e7f66cc/assets/layout-planner)，版本固定在 `4fff957e5804de1078efa64dd1fb8edc8e7f66cc`。原许可见 [UPSTREAM-LICENSE](UPSTREAM-LICENSE)。
+
+本地适配读取嘉立创 EDA 专业版快照，在源板框内移动真实位号，显示铜焊盘、安装面和网络连接，并导出候选坐标。模型从快照起步，源码位于 `js/`。只需运行上级目录的项目生成流程即可得到单文件离线页面。
+
+三维渲染沿用该版本随附的 [Three.js](https://github.com/mrdoob/three.js/tree/r170) r170。本地副本和 MIT 许可位于 [vendor](vendor/)。生成的 HTML 内嵌两份许可。

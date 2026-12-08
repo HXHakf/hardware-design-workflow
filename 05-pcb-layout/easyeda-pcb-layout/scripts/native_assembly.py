@@ -213,6 +213,21 @@ def observed_state(board):
 
 
 def verify_sources(directory, board, project, manifest):
+    if manifest.get("format") == "lceda-assembly-capture-v1":
+        from official_board import content_fingerprint, official_capture, same_snapshot
+        measured = official_capture(board)
+        require(manifest.get("modelMode") == "Parts" and
+                manifest.get("localBoardContentSha256") == content_fingerprint(board), "3D 同版摘要或模式不符")
+        for name in ("board-before.json", "board-after.json"):
+            same_snapshot(board, read_object(directory, name))
+        receipt = manifest["export"]
+        ctx = receipt["context"]
+        require(ctx.get("kind") == "pcb" and all(ctx.get(k) == measured.get(k) for k in
+                ("projectUuid", "documentUuid", "tabId", "mode", "branchUuid")), "原生 3D 导出身份与目标不同")
+        require(receipt["file"]["size"] == receipt["local"]["size"] == manifest["artifactSize"]
+                and receipt["local"]["sha256"] == manifest["artifactSha256"], "原生 3D 导出回执与清单不符")
+        require(fingerprint(board) == project.get("source"), "规划器与 PCB 快照不符")
+        return sum(bool(c.get("model3d")) for c in board["components"]), len(board["components"])
     require(manifest.get("status") == "export-verified" and manifest.get("fileType") == "obj" and
             manifest.get("container") == "zip" and manifest.get("modelMode") in ("Parts", "Outfit") and
             manifest.get("autoGenerateModels") is False, "需要原生已验证 OBJ 装配包及库模型")

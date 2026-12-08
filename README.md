@@ -1,8 +1,22 @@
-# ![硬件设计工作流，右侧为合成 PCB 样板的俯视示意](assets/readme/hero.svg)
+# EasyEDA Hardware Workflow
 
-面向嘉立创 EDA 专业版的 Agent Skills。从一句需求、已有 BOM、原理图或 PCB 接手，把设计条件、图纸版本和检查记录交给下一阶段。
+面向嘉立创 EDA 专业版桌面客户端的硬件设计 Skill。可以从一句需求开始，也可以带着已有 BOM、原理图或 PCB，从对应阶段接手。
 
-[真实工程图](#真实工程图) · [跑一次离线演示](#离线体验) · [查看五阶段](#五阶段) · [安装 Skill](#安装与项目依赖)
+![Python](https://img.shields.io/badge/Python-%E2%89%A53.10-162823?style=flat-square&logo=python&logoColor=dbe893) ![Stages](https://img.shields.io/badge/%E9%98%B6%E6%AE%B5-5-162823?style=flat-square&logoColor=dbe893) ![EasyEDA Pro](https://img.shields.io/badge/EasyEDA_Pro_%E5%85%A8%E5%9C%A8%E7%BA%BF-162823?style=flat-square&logoColor=dbe893)
+
+## 五阶段工作流
+
+**用户需求 → 选型 → 原理图绘制 → PCB 布局 HTML 预览 → PCB Layout**
+
+| 阶段 | Skill 入口 | 交给下一阶段 |
+| --- | --- | --- |
+| 01 用户需求 | [easyeda-hardware-requirements](01-requirements/easyeda-hardware-requirements/SKILL.md) | 功能、供电和接口、板框与装配约束、采购条件、验收指标、待决问题 |
+| 02 选型 | [schematic-part-selection](02-part-selection/schematic-part-selection/SKILL.md) | 功能块对应的完整订货型号、立创编号、封装、资料依据和选定状态 |
+| 03 原理图绘制 | [easyeda-schematic-orchestrator](03-schematic/easyeda-schematic-orchestrator/SKILL.md) | 已确认的设计方案、原理图、对应网表与 BOM、位号与封装、连接与读图验收 |
+| 04 PCB 布局 HTML 预览 | [easyeda-pcb-preview](04-pcb-html-preview/easyeda-pcb-preview/SKILL.md) | 目标 PCB 快照、交互式 `layout.html`、同版 `project.json`、选中的摆位候选 |
+| 05 PCB Layout | [easyeda-pcb-layout](05-pcb-layout/easyeda-pcb-layout/SKILL.md) | 嘉立创 PCB 持久化结果、丝印与原生 DRC 结果、授权范围内的局部布线和打样前检查 |
+
+阶段 03 依据实际确认的型号绘制。阶段 04 从已建立板框并导入封装的 PCB 读取数据，在本地 HTML 里比较摆位。进入阶段 05 前，要核对用户选中的候选、对应 PCB 版本与写入范围。新增或调整布局后，用保存重开的版本复查实际位置、焊盘与顶底丝印。阶段 05 支持指定焊盘对的局部走线和双层板制造文件核对。整板布线、下单和实物验证按具体项目另行安排。
 
 ## 真实工程图
 
@@ -14,102 +28,49 @@
 
 [查看完整工程图册](examples/epd73-dual-power/README.md) · [五页原理图](examples/epd73-dual-power/README.md#原理图) · [PCB 正反面](examples/epd73-dual-power/README.md#pcb1)
 
-## 合成板实录
+## 先体验 PCB 预览
 
-下图使用仓库自带的同一块合成样板。布局页记录器件和候选摆位，物理场页按给定的电源、负载和环境条件显示估算结果。
-
-### 布局预览
-
-![合成板的 2D 布局预览，显示板框、器件、网络飞线与布局检查](assets/readme/layout.webp)
-
-在浏览器试排、旋转或翻板，确认候选后可导出 JSON，供后续写入检查。
-
-### 物理场预览
-
-![同一合成板的物理场预览，显示供电和回流估算以及右侧检查报告](assets/readme/verifier.webp)
-
-供电与回流、电磁、温度三类视图辅助定位复核点。该示例采用布线前估算模式。
-
-## 从哪里开始
-
-- **先体验工具**。克隆仓库，用 Python 生成同一合成板的两张离线预览。准备 Python 3.10+ 和浏览器即可。
-- **从已有项目接手**。带上当前版本的需求、BOM、原理图或 PCB，按[五阶段](#五阶段)选择入口。向 Agent 说明已有材料、想交付到哪一阶段，以及要核对的条件。
+克隆仓库后，在根目录用 Python 3.10 或更新版本生成五器件合成样板。此示例可完全离线运行。
 
 ```sh
 git clone https://github.com/HXHakf/hardware-design-workflow.git
 cd hardware-design-workflow
+pcb_skill=05-pcb-layout/easyeda-pcb-layout
+python3 "$pcb_skill/scripts/preview.py" \
+  --board "$pcb_skill/examples/synthetic-board.json" \
+  --constraints "$pcb_skill/examples/synthetic-constraints.json" \
+  --out runs/preview-demo
 ```
 
-## 离线体验
+在浏览器打开 `runs/preview-demo/layout.html`。可以切换 2D 与 3D、翻到板底、拖动和旋转器件，查看飞线及同面丝印文字冲突，再导出候选 JSON。再次生成时请使用新的输出目录。
 
-在仓库根目录执行。两个脚本使用 Python 标准库，生成的网页可以直接离线打开。
+## 安装与使用
+
+克隆仓库后，用支持 Agent Skills 的本机 AI 打开工作区，按 [AGENTS.md](AGENTS.md) 读取阶段入口。跨工作区使用时，阶段 03 和阶段 05 分别用下方安装器部署。其他阶段把各自含 `SKILL.md` 的完整目录注册到宿主。macOS 上的 Codex 使用 `~/.agents/skills/`，Antigravity 使用 `~/.gemini/config/skills/`。支持目录软链接的宿主可以直接链接仓库中的目录。同一宿主已有该 Skill 时，先核对现有路径和版本，再选择复用或更新。
+
+原理图的 `eso` 需要独立 Python 环境，使用随包安装器。具体路径、Windows 入口和烟雾测试见[原理图安装指南](03-schematic/easyeda-schematic-orchestrator/docs/AI-SETUP.md)。
 
 ```sh
-pcb=05-pcb-layout/easyeda-pcb-layout
-run=$(mktemp -d)
-python3 "$pcb/scripts/preview.py" \
-  --board "$pcb/examples/synthetic-board.json" \
-  --constraints "$pcb/examples/synthetic-constraints.json" \
-  --out "$run/preview"
-python3 "$pcb/scripts/epro_to_verifier.py" "$pcb/examples/synthetic-board-pack.json" \
-  --verify-json "$pcb/examples/synthetic-verify.json" -o "$run/verifier.html"
-printf '%s\n' "$run/preview/layout.html" "$run/verifier.html"
+python3 03-schematic/easyeda-schematic-orchestrator/scripts/install.py --dry-run
+python3 03-schematic/easyeda-schematic-orchestrator/scripts/install.py
 ```
 
-| 打开生成的文件 | 可以查看或操作 |
-| --- | --- |
-| `preview/layout.html` | 切换 2D／3D 和顶底面，核对器件位置、接口、安装孔及丝印，试排后导出摆位候选。 |
-| `verifier.html` | 在合成负载和环境条件下查看电流与回流路径、EMI 和温升的估算，定位值得复核的区域。 |
-
-合成板使用教学用的电源和负载条件，未提供原生铜皮。实际项目应核对同版板卡、真实电源树和负载，按需叠加已核对的铜皮，再结合原生 DRC、独立分析和样机实测验收。[合成样板与走线示例](05-pcb-layout/easyeda-pcb-layout/examples/README.md) · [PCB 操作细则](05-pcb-layout/easyeda-pcb-layout/references/procedures.md)
-
-### 顺手跑一次布线检查
-
-仓库还提供一个独立的走线样例。它用于演示约束生成、布线优先级和 14 项评分。沿用上一段的 `pcb` 和 `run`，在同一个终端执行。
+独立安装 PCB Skill 时，从同一检出打包阶段 05 和对应版本的 `official_eda`。把 `PCB_SKILL_DIR` 设为宿主下尚不存在的 Skill 路径。安装后，PCB 命令使用该目录内的适配包，Python 需为 3.10 或更新版本。
 
 ```sh
-plan="$pcb/examples/synthetic-plan.json"
-rules="$run/route-constraints.json"
-python3 "$pcb/scripts/route_lint.py" constraints "$plan" -o "$rules"
-python3 "$pcb/scripts/route_lint.py" order "$plan" --constraints "$rules"
-python3 "$pcb/scripts/route_lint.py" lint "$plan" --constraints "$rules"
+python3 05-pcb-layout/easyeda-pcb-layout/scripts/install.py --dest "$PCB_SKILL_DIR"
+python3 "$PCB_SKILL_DIR/scripts/official_pcb.py" --help
 ```
 
-## 五阶段
+- 联网选型通过 Agent Reach 检索，按 [立创商城取证说明](02-part-selection/schematic-part-selection/references/lcsc-research.md) 和原厂资料核对。
+- 现场读写使用桌面客户端自带的 `LCEDA-Pro` 和公开 `eda.*` API。先核对窗口内运行模式、工程和图页。已授权本地副本可以自动写入。全在线 PCB 写回还需要官方锚点和桌面版本管理器中已核实的编辑分支。云版节点、分支和恢复走官方版本管理器。
+- 现有原理图编译与 PCB 候选走线可复用本机 `easyeda` 的离线算法。使用方式、实测范围和版本管理入口见[官方 CLI 迁移复验](docs/official-cli-verification.md)。
+- HTML 预览和 PCB Layout 共用阶段 05 的 Python 脚本与页面资源。双层板 Gerber 分析使用其 `requirements-fab.txt` 中锁定的 Gerbonara。
 
-| 阶段与入口 | 下一阶段接收并核对 |
-| --- | --- |
-| 01 [需求梳理](01-requirements/easyeda-hardware-requirements/SKILL.md) | 供电与峰值负载、接口电平、板框与机械限制、采购和验收条件。 |
-| 02 [器件选型](02-part-selection/schematic-part-selection/SKILL.md) | 完整订货型号、立创 C 号、封装、原厂依据及选定状态。 |
-| 03 [原理图与审图](03-schematic/hardware-workflow-schematic/SKILL.md) | 对应版本的图纸、网表和 BOM，以及保存重开、逐脚回读和审图记录。 |
-| 04 [PCB 双预览](04-pcb-html-preview/easyeda-pcb-preview/SKILL.md) | 同版 PCB 快照、两张预览、约束和选中的摆位候选。 |
-| 05 [布线与打样预检](05-pcb-layout/easyeda-pcb-layout/SKILL.md) | 分批布线的写入与回读记录、14 项布线评分、原生 DRC、Gerber／钻孔／贴片坐标。 |
-
-交给固件时，以版号对齐物理引脚、GPIO／复用、原理图网络、电平、峰值负载和上电顺序，并记录上板条件、测量结果和未决事项。[软硬接口交接模板](templates/firmware-handoff.md)
-
-### 从预览进入实板写回
-
-保留同版的 `board.json`、`preview/project.json`、导出的摆位候选和约束。需要复核物理场时一并保留电源树和负载条件。板版本或候选有变化时先重新核对，再确认写入范围和回退点。写入后保存、重开、回读，以当前板的原生 DRC 和制造文件继续验收。
-
-## 安装与项目依赖
-
-安装需要 Python 3.10+ 和支持 Agent Skills 的宿主。将 `--dest` 指向宿主实际读取的用户级或项目级目录。以下以 macOS／Linux 的用户级目录为例。
-
-```sh
-python3 scripts/install_skills.py --dest "$HOME/.agents/skills" --dry-run
-python3 scripts/install_skills.py --dest "$HOME/.agents/skills"
-```
-
-重新打开宿主后，调用 `hardware-design-workflow`。安装器会报告同名异版冲突并保留现有 Skill。也可从克隆目录直接按仓库说明进入对应阶段。[统一入口](skills/hardware-design-workflow/SKILL.md) · [仓库导航](AGENTS.md)
-
-- **在线选型**需要访问立创商城国内站和器件原厂资料，可复用宿主已有的网页检索工具。
-- **原理图**通过 `eso` 运行编排流程。现场读写还需要 `easyeda-agent`、配套 CLI／Connector，以及处于「全在线」模式的嘉立创 EDA 专业版桌面客户端。[原理图安装指南](https://github.com/HXHakf/easyeda-schematic-orchestrator/blob/bb19a6196600ef1d5d05e2175bd33c931358decf/docs/AI-SETUP.md) · [easyeda-agent](https://github.com/zhoushoujianwork/easyeda-agent)
-- **实际 PCB 工程**按任务准备原生快照或 `.epro2`。导入、实铜分析和制造预检的依赖与命令见各操作章节。现场写入前确认工程、版本、授权和回退点，写后保存重开并回读。[PCB 操作细则](05-pcb-layout/easyeda-pcb-layout/references/procedures.md)
-
-## 验证记录
-
-首发记录覆盖全部 **6 个 Skill 入口**的安装检查和 **70 项 PCB 离线回归**。记录中的回归启用了本机 EasyEDA CLI 的离线合成测试。真实工程仍需逐项目核对桌面客户端回读、原生 DRC 和制造文件，并在样机上记录测量条件与结果。[验证记录与复跑命令](docs/validation.md)
+可以直接对宿主说「按这个仓库的流程整理我的需求，再给我嘉立创选型」或「把已验收的 PCB 做成 HTML 预览，先给我试排」。工程快照、生成页面和写回证据保存在本地 `runs/` 或项目的私有目录。
 
 ## 来源与许可
 
-项目采用 MIT 许可。原理图流程复用 EasyEDA Schematic Orchestrator 和 easyeda-agent。PCB 工具沿用 donghuixin/low-power-iot-hardware-design 的布局预览器、布线和工艺规则及物理场验证器，并随附 Three.js r170。上游版本、许可文本和署名见项目记录。[MIT 许可](LICENSE) · [NOTICE](NOTICE) · [PCB 上游来源](05-pcb-layout/easyeda-pcb-layout/assets/UPSTREAM.md)
+原理图、选型和 PCB 代码基于 `easyeda-schematic-orchestrator` 的 `4a5e805`，其中包含 Gerber 丝印文字与图形交叠定位。原理图模块保留原有运行环境、知识库和审图工具。项目许可见 [LICENSE](LICENSE)。预览界面改编自 [low-power-iot-hardware-design 的布局规划器](05-pcb-layout/easyeda-pcb-layout/assets/UPSTREAM.md)，上游和 Three.js 许可随资源和生成页面分发。
+
+原理图独立版的 [v0.2.1 历史发布](https://github.com/HXHakf/hardware-design-workflow/releases/tag/v0.2.1)保留原始源码压缩包、wheel 和校验和。当前五阶段版本按上面的源码安装。

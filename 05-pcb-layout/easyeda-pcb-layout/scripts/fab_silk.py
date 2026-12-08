@@ -41,6 +41,7 @@ class SilkLayer(GerberFile):
             return None
         groups = {"Text": [], "PolygonModel": []}
         active, start = None, 0
+        circle_section = False
         for end, marker, safe in [*markers, (len(self.objects), "EOF", True)]:
             if not safe or (active is None and end != start):
                 return None
@@ -48,13 +49,19 @@ class SilkLayer(GerberFile):
                 groups[active].extend(self.objects[start:end])
             if marker == "EOF":
                 # This exporter leaves its final PolygonModel section open up to M02.
-                if active == "Text":
+                if active == "Text" or circle_section:
                     return None
             else:
                 name, event = marker.rsplit(" ", 1)
-                if name not in groups or (event == "End" and active != name) or (event == "Start" and active):
+                if name == "Circle" and active == "PolygonModel":
+                    if (event == "Start") == circle_section:
+                        return None
+                    circle_section = event == "Start"
+                elif (circle_section or name not in groups or (event == "End" and active != name)
+                      or (event == "Start" and active)):
                     return None
-                active = name if event == "Start" else None
+                else:
+                    active = name if event == "Start" else None
             start = end
         for obj in self.objects:
             # Gerbonara renders non-round interpolation with an equivalent width.

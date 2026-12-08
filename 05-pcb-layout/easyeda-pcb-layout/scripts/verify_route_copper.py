@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 
 from board_model import fingerprint
-from writeback import assert_capture, check_readback, indexed, near, read_json, require
+from writeback import assert_capture, assert_readback_identity, check_readback, indexed, near, read_json, require
 
 
 def reviewed_segments(review):
@@ -43,7 +43,7 @@ def verify_copper(original, fresh, review, new_ids):
     target = {k: original["capture"][k] for k in ("windowId", "projectUuid", "documentUuid", "documentType")}
     require(target["documentType"] == "pcb" and all(target.values()), "缺少 PCB 采集身份")
     assert_capture(original, target)
-    assert_capture(fresh, target)
+    assert_readback_identity(original, fresh)
     require_copper_inventory(original)
     require(review.get("source") == fingerprint(original), "候选与原始快照不符")
     segments = reviewed_segments(review)
