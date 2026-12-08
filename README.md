@@ -18,6 +18,16 @@
 
 阶段 03 依据实际确认的型号绘制。阶段 04 从已建立板框并导入封装的 PCB 读取数据，在本地 HTML 里比较摆位。进入阶段 05 前，要核对用户选中的候选、对应 PCB 版本与写入范围。新增或调整布局后，用保存重开的版本复查实际位置、焊盘与顶底丝印。阶段 05 支持指定焊盘对的局部走线和双层板制造文件核对。整板布线、下单和实物验证按具体项目另行安排。
 
+## 真实工程图
+
+**EPD7.3 电子纸相框 · 双版本共用电源**
+
+这块 7.3 英寸电子纸相框通用板为 Web 版和本地 TF 卡版共用。两版共用电池接口，按装配版本使用对应的 3.3 V 稳压支路。P1–P5 和 PCB1 来自嘉立创 EDA 的「双版本共用电源」分支。
+
+[![P4 稳压原理图与 PCB1 顶面回读图](examples/epd73-dual-power/overview.webp)](examples/epd73-dual-power/README.md)
+
+[查看完整工程图册](examples/epd73-dual-power/README.md) · [五页原理图](examples/epd73-dual-power/README.md#原理图) · [PCB 正反面](examples/epd73-dual-power/README.md#pcb1)
+
 ## 先体验 PCB 预览
 
 克隆仓库后，在根目录用 Python 3.10 或更新版本生成五器件合成样板。此示例可完全离线运行。
