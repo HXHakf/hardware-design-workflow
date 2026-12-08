@@ -1,5 +1,7 @@
 # PCB 写回与制造预检
 
+简体中文 · [English](README.en.md)
+
 把同版 PCB 的已选摆位候选转成写回计划。核对目标板和权限后，在授权范围内写入，保存重开，再用新读回检查位置、角度、安装面和焊盘。
 
 ![PCB Layout 的写回顺序，从绑定候选开始，经过写入与重开，到同版复验](assets/readme/pcb-writeback.svg)

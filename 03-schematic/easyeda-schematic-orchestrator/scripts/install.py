@@ -16,7 +16,7 @@ import venv
 NAME = "easyeda-schematic-orchestrator"
 OWNER = "HXHakf/easyeda-schematic-orchestrator"
 ROOT = Path(__file__).resolve().parents[1]
-PAYLOAD = ("SKILL.md", "README.md", "AGENTS.md", "LICENSE", "NOTICE", "CONTRIBUTING.md",
+PAYLOAD = ("SKILL.md", "README.md", "README.en.md", "AGENTS.md", "LICENSE", "NOTICE", "CONTRIBUTING.md",
            "pyproject.toml", "agents", "eso", "official_eda", "schemas", "scripts", "references", "docs", "examples", "tests",
            "extras/schematic-verified-layout")
 MARKER = ".eso-install.json"

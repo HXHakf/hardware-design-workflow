@@ -1,5 +1,7 @@
 # 独立原理图审查
 
+简体中文 · [English](README.en.md)
+
 从同版原理图、预期连接和实测几何复核物理引脚、逻辑网络、线条与文字。这个 Skill 配合原理图绘制使用，给出可定位的通过项、问题项和缺测项。
 
 ![从 STM32 的 PB6 追踪到 BMP280 的 SCL，分别核对引脚、网络与图面](assets/readme/schematic-review.svg)

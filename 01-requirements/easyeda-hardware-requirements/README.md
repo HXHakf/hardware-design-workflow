@@ -1,5 +1,7 @@
 # 需求整理
 
+简体中文 · [English](README.en.md)
+
 把产品描述或改板要求整理成选型能直接使用的规格表。优先确认会改变电路拓扑、器件型号、接口或板框的条件。
 
 ![STM32 与 BMP280 样例的 3.3 V 供电、100 kHz I²C 和 SWD 调试约束](assets/readme/requirements.svg)

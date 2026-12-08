@@ -26,43 +26,43 @@ Open `runs/preview-demo/layout.html` in a browser. Switch between 2D and 3D, ins
 
 ## Skills
 
-Start at the stage that matches the files you have. Each linked guide has an illustrated example and instructions in Chinese.
+Start at the stage that matches the files you have. Each English guide includes illustrations, a worked example, and links to the skill instructions.
 
 ### 01 Requirements
 
 ![Sensor-board requirements example with 3.3 V input, 100 kHz I²C, and SWD](01-requirements/easyeda-hardware-requirements/assets/readme/requirements.svg)
 
-Record the power, interfaces, board outline, and assembly constraints. Mark open questions and explain how each requirement will be checked. Hand off a requirements document or a requirements table. [Requirements guide](01-requirements/easyeda-hardware-requirements/README.md)
+Record the power, interfaces, board outline, and assembly constraints. Mark open questions and explain how each requirement will be checked. Hand off a requirements document or a requirements table. [Requirements guide](01-requirements/easyeda-hardware-requirements/README.en.md)
 
 ### 02 Component selection
 
 ![Example parts for the MCU and pressure sensor, with datasheet, package, and purchasing checks](02-part-selection/schematic-part-selection/assets/readme/part-selection.svg)
 
-Screen complete orderable part numbers and packages against the operating conditions. Use manufacturer datasheets for electrical limits and check procurement information for the exact SKU on the Chinese LCSC storefront. Record selected parts and unresolved decisions. [Component selection guide](02-part-selection/schematic-part-selection/README.md)
+Screen complete orderable part numbers and packages against the operating conditions. Use manufacturer datasheets for electrical limits and check procurement information for the exact SKU on the Chinese LCSC storefront. Record selected parts and unresolved decisions. [Component selection guide](02-part-selection/schematic-part-selection/README.en.md)
 
 ### 03 Schematic design
 
 [![Native EasyEDA Pro export of the STM32F103C8T6 and BMP280 test schematic](03-schematic/easyeda-schematic-orchestrator/docs/images/stm32-bmp280-native.png)](03-schematic/easyeda-schematic-orchestrator/docs/images/stm32-bmp280-native.png)
 
-Draw from the approved circuit and actual component library entries. After saving and reopening the drawing, check reference designators, physical pins, and nets. Hand off the schematic, netlist, BOM, and drawing review from the same revision. [Schematic design guide](03-schematic/easyeda-schematic-orchestrator/README.md)
+Draw from the approved circuit and actual component library entries. After saving and reopening the drawing, check reference designators, physical pins, and nets. Hand off the schematic, netlist, BOM, and drawing review from the same revision. [Schematic design guide](03-schematic/easyeda-schematic-orchestrator/README.en.md)
 
 #### Independent schematic review
 
 ![I2C_SCL example that traces STM32 PB6 to the BMP280 SCL pin and illustrates schematic review checks](03-schematic/easyeda-schematic-orchestrator/extras/schematic-verified-layout/assets/readme/schematic-review.svg)
 
-Review physical connections and logical nets independently. Check crossings, labels, and the reading order of functional blocks against the same drawing revision. [Independent schematic review guide](03-schematic/easyeda-schematic-orchestrator/extras/schematic-verified-layout/README.md)
+Review physical connections and logical nets independently. Check crossings, labels, and the reading order of functional blocks against the same drawing revision. [Independent schematic review guide](03-schematic/easyeda-schematic-orchestrator/extras/schematic-verified-layout/README.en.md)
 
 ### 04 PCB layout preview
 
 ![3D view of the synthetic PCB with a board outline, components, pads, and a mounting hole](04-pcb-html-preview/easyeda-pcb-preview/assets/readme/pcb-preview.webp)
 
-Generate a local `layout.html` from a snapshot with a board outline and footprints. Inspect clearances, ratsnest connections, and silkscreen on each side. Export the selected placement and keep it with the matching `board.json` and `project.json`. [PCB layout preview guide](04-pcb-html-preview/easyeda-pcb-preview/README.md)
+Generate a local `layout.html` from a snapshot with a board outline and footprints. Inspect clearances, ratsnest connections, and silkscreen on each side. Export the selected placement and keep it with the matching `board.json` and `project.json`. [PCB layout preview guide](04-pcb-html-preview/easyeda-pcb-preview/README.en.md)
 
 ### 05 PCB layout writeback and fabrication checks
 
 ![PCB writeback sequence covering candidate selection, saving and reopening, and readback checks](05-pcb-layout/easyeda-pcb-layout/assets/readme/pcb-writeback.svg)
 
-Check the selected candidate, source revision, and authorized write scope. Save, reopen, and verify the resulting placement, pads, and silkscreen. The skill also supports authorized routing between specified pads and checks native DRC results, Gerbers, drills, and assembly files for two-layer boards. [PCB layout guide](05-pcb-layout/easyeda-pcb-layout/README.md)
+Check the selected candidate, source revision, and authorized write scope. Save, reopen, and verify the resulting placement, pads, and silkscreen. The skill also supports authorized routing between specified pads and checks native DRC results, Gerbers, drills, and assembly files for two-layer boards. [PCB layout guide](05-pcb-layout/easyeda-pcb-layout/README.en.md)
 
 ## Installation
 

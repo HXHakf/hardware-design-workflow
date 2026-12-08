@@ -2,6 +2,8 @@
 
 # EasyEDA Schematic Orchestrator
 
+简体中文 · [English](README.en.md)
+
 **面向嘉立创 EDA 专业版的 AI 原理图绘制工作流**
 
 [![Version](https://img.shields.io/badge/version-0.7.1-2563eb)](docs/VALIDATION.md) [![Python](https://img.shields.io/badge/Python-%E2%89%A53.10-3776ab?logo=python&logoColor=white)](pyproject.toml) [![License](https://img.shields.io/badge/license-MIT-64748b)](LICENSE)

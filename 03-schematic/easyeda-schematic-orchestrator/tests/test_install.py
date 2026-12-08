@@ -120,7 +120,8 @@ class InstallTests(unittest.TestCase):
             for name in ("SKILL.md", "references/drawing-grammar.md",
                          "scripts/circuit_audit.py", "scripts/readability_audit.py"):
                 self.assertTrue((layout / name).is_file(), name)
-            for name in ("eso/iteration.py", "eso/visual_review.py", "schemas/plan.json",
+            for name in ("README.en.md", "extras/schematic-verified-layout/README.en.md",
+                         "eso/iteration.py", "eso/visual_review.py", "schemas/plan.json",
                          "agents/openai.yaml", "references/workflow-assistance.md"):
                 self.assertEqual((skill / name).read_bytes(), (ROOT / name).read_bytes())
             # Exercise the copied compatibility API without relying on checkout imports.
