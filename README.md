@@ -1,5 +1,7 @@
 # EasyEDA Hardware Workflow
 
+简体中文 · [English](README.en.md)
+
 面向嘉立创 EDA 专业版的五阶段 Agent Skills。从一句需求、已有 BOM、原理图或 PCB 接手，把可复核的设计条件与工程文件交给下一阶段。
 
 [离线体验](#离线体验) · [五阶段与技能](#五阶段与技能) · [安装与使用](#安装与使用)
