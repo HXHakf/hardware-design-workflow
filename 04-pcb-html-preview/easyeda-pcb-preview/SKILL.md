@@ -7,6 +7,10 @@ description: 从嘉立创 EDA 专业版的 PCB 生成离线 2D／3D 布局预览
 
 从已有板框、封装和焊盘的 PCB 接手。接收原理图交付的网表、BOM、位号和机械约束，核对目标 PCB 已导入对应版本。用户已有 PCB 或原生快照时，以该板为输入。缺少 PCB 时先说明需准备的板框和封装，准备或导入工程变更按该工程的授权执行。
 
+## 建板前的概念试排
+
+需要比较板框和主器件位置时，从 PCB 布局 Skill 打开 `assets/layout-planner.html`，用内置例子或载入概念布局 JSON。已有 JSON 时可运行 `python3 scripts/make_layout_project.py project.json -o layout-planner.html`。概念页用示意封装试排，检查外围件自动贴放、通道拥挤和关键网络距离。确认意图后，再从相应版 PCB 快照生成可交接的摆位候选。
+
 ## 读取并试排
 
 1. 合成样板和已采集的快照可离线用。现场用 `LCEDA-Pro doctor` 和 `LCEDA-Pro session list` 核对桌面会话。按 [PCB 布局入口](../../05-pcb-layout/easyeda-pcb-layout/SKILL.md) 的 `official_pcb.py snapshot` 绑定运行模式、工程和 PCB。已有云版本按分支 UUID 绑定，公网个人项目也可由命令新开窗口，从官方默认编辑分支采集。板有修改时重新采集 `board.json`。
@@ -31,7 +35,7 @@ python3 scripts/epro_to_verifier.py "$BOARD_INPUT" \
   --verify-json "$RUN/verify.json" -o "$RUN/verifier.html"
 ```
 
-打开「电流与回流」「电磁」「温度」三页签，核对输入与结论。已有与源板匹配的栅格化铜皮数据包时，可用 `--copper` 复核实际走线和铜几何下的估算结果。电磁页用于近场相对风险比较。量化远场辐射和 EMC 验收需相应求解或实测。将验证页、板版本与工况留在项目私有运行目录。
+打开「电流与回流」「电磁」「温度」三页签，核对输入与结论。电磁页可切换近场受扰地图和平面谐振模态，后者需要电源／地平面对。温度页可用分屏比较相同功耗下的散热方案。已有与源板匹配的栅格化铜皮数据包时，可用 `--copper` 复核实际走线和铜几何下的估算结果。量化远场辐射和 EMC 验收需相应求解或实测。将验证页、板版本与工况留在项目私有运行目录。
 
 ## 交给 PCB Layout
 

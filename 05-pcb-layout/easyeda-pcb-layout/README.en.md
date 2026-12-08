@@ -28,4 +28,6 @@ python3 -m unittest discover -s tests -p test_pcb_layout_writeback.py -k off_cen
 
 Live writeback uses the official local `LCEDA-Pro` CLI. Check the session, mode, project, and target PCB before writing, and keep edits within the authorized scope. Export fabrication files from the board revision confirmed by readback.
 
+Fabrication checks generate an offline `fab/review.html` page. Overlay top and bottom copper, solder mask, paste, silkscreen, the board outline, and drill holes. Select a matched finding to zoom to its pad. [Generate the fabrication review page (Chinese)](SKILL.md#打样前核对制造文件)
+
 [Skill instructions (Chinese)](SKILL.md) · [PCB physical field demo](../../04-pcb-html-preview/easyeda-pcb-preview/README.en.md#physical-field-verifier) · [Desktop verification notes (Chinese)](../../docs/official-cli-verification.md)

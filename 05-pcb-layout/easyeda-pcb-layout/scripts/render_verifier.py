@@ -235,12 +235,16 @@ def inject(template_html, project, node):
     return template_html.replace(marker, marker.removesuffix("</script>") + data + "</script>", 1)
 
 
-def render(project, copper=None):
+def validate_project(project):
     errs = validate(project)
     if errs:
         details = "\n".join(f"  {path or '(根)'}: {msg}" for path, msg in errs)
-        raise ValueError(f"验证器项目数据有 {len(errs)} 处问题\n{details}")
-    html = inject(VERIFIER_TEMPLATE.read_text(encoding="utf-8"), project, "project-data")
+        raise ValueError(f"布局项目数据有 {len(errs)} 处问题\n{details}")
+
+
+def render(project, copper=None, *, template=VERIFIER_TEMPLATE):
+    validate_project(project)
+    html = inject(template.read_text(encoding="utf-8"), project, "project-data")
     if copper is not None:
         if not isinstance(copper, dict) or copper.get("kind") != "copper-pack":
             raise ValueError("--copper 需要 kind=copper-pack 的数据包")

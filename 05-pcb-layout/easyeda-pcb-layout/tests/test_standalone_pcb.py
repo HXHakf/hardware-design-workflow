@@ -48,3 +48,18 @@ class StandalonePCB(unittest.TestCase):
             self.assertEqual({load["part"] for load in project["verify"]["loads"]}, {"U1", "U2"})
             for tab in ("current", "emi", "thermal"):
                 self.assertIn(f'data-tab="{tab}"', html)
+
+            planner_template = installed / "assets/layout-planner.html"
+            example = re.search(r'<script type="application/json" id="example-data">(.+?)</script>',
+                                planner_template.read_text(encoding="utf-8"), re.S)
+            self.assertIsNotNone(example)
+            concept = json.loads(example.group(1))
+            concept["name"] = "Offline concept test"
+            source = root / "concept.json"
+            source.write_text(json.dumps(concept), encoding="utf-8")
+            planner = root / "layout-planner.html"
+            run(installed / "scripts/make_layout_project.py", source, "-o", planner)
+            embedded = re.search(r'<script type="application/json" id="project-data">(.*?)</script>',
+                                 planner.read_text(encoding="utf-8"))
+            self.assertIsNotNone(embedded)
+            self.assertEqual(json.loads(embedded.group(1)), concept)

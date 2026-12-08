@@ -32,9 +32,33 @@ When capturing a board from the desktop client, verify the actual mode, project,
 
 ## Physical field verifier
 
-Generate a second offline page, `verifier.html`, for the same PCB revision. Switch between 2D and 3D to inspect supply and ground return paths per load, locate interference sources and sensitive components, and compare temperature rise and estimated junction temperatures. The EMI map shows relative near-field intensity for comparing layouts. Quantitative far-field emissions and EMC validation require appropriate simulation or measurements.
+Generate a second offline page, `verifier.html`, for the same PCB revision. Each analysis view supports 2D and 3D. The return-path screenshot uses the five-component synthetic board. The other three use the verifier's built-in four-layer BLE IMU example.
+
+### Supply and ground return paths
+
+Select a load to see the supply path in warm colors and the ground return in cool colors. Inspect current density, loop area, decoupling distance, and estimated DC voltage drop when copper data is available.
 
 ![Current and return view of the synthetic PCB showing the supply loop and model results for a selected load](assets/readme/verifier.webp)
+
+### Near-field EMI map
+
+In **电磁 → 受扰地图** (EMI → Interference map), select a board side and view a single emitter or combine antennas, RF traces, and inductors. The results show each sensitive component's relative exposure and dominant sources. Quantitative far-field emissions and EMC validation require appropriate simulation or measurements.
+
+![EMI map of the four-layer synthetic board showing relative interference from the antenna, RF trace, and inductor](assets/readme/emi-map.webp)
+
+### Power and ground plane resonances
+
+In **电磁 → 平面谐振** (EMI → Plane resonance), select a mode to inspect its nodal lines, antinodes, and estimated frequency. The 3D mode shape is exaggerated for visibility. Compare modal frequencies to operating frequencies or clock harmonics. This view requires a modeled power and ground plane pair.
+
+![3D plane resonance mode shape and estimated modal frequencies for the four-layer BLE IMU example](assets/readme/plane-resonance.webp)
+
+### Thermal comparison
+
+Compare estimated board and junction temperatures with and without cooling. Adjust ambient conditions, airflow, heatsinks, and copper coverage. The screenshot compares natural convection with 1 m/s airflow at the same power dissipation.
+
+![Synthetic board temperature comparison showing natural convection on the left and airflow on the right at the same scale](assets/readme/thermal-comparison.webp)
+
+### Run the examples
 
 Run this command from the repository root, then open the resulting page in a browser.
 
@@ -47,5 +71,17 @@ python3 "$pcb_skill/scripts/epro_to_verifier.py" \
 ```
 
 For a real board, use an `.epro2` archive containing an `.epru` file or a board data pack from the same revision as the layout snapshot. Use `--pcb` to select a named PCB in a multi-board archive. Fill in the actual power tree, supply and ground pins, load currents, stackup, and power dissipation in `verify.json`, and record any defaults. Before routing, the page estimates candidate paths. After routing, pass an existing rasterized copper pack with `grid` and `cov` from the same board revision with `--copper` to use actual copper geometry in the simplified model.
+
+To try plane resonances, open the cloned PCB layout skill's [`assets/layout-verifier.html`](../../05-pcb-layout/easyeda-pcb-layout/assets/layout-verifier.html) in a browser and choose **电磁 → 平面谐振**. The built-in example uses a four-layer stackup.
+
+## Concept placement before creating a PCB
+
+Start with the board outline, mounting holes, and keepouts. Place a main component or connector and its associated decoupling capacitors, crystals, or other nearby components follow. Inspect the congestion heatmap, key net lengths, and pin escape pressure, then export the concept layout as JSON.
+
+![Concept placement for a synthetic BLE IMU project showing main and nearby components, the parts tray, and routing complexity](assets/readme/concept-placement.webp)
+
+![2D congestion heatmap for the same placement showing routing pressure between the main chip and flash](assets/readme/concept-congestion.webp)
+
+Open the cloned [`assets/layout-planner.html`](../../05-pcb-layout/easyeda-pcb-layout/assets/layout-planner.html) in a browser to try the built-in example. With an existing concept JSON, run `python3 scripts/make_layout_project.py project.json -o layout-planner.html` from the PCB layout skill directory, or use `--check` to validate the input.
 
 [Skill instructions (Chinese)](SKILL.md) · [Synthetic board constraints](../../05-pcb-layout/easyeda-pcb-layout/examples/synthetic-constraints.json) · [Next: PCB writeback](../../05-pcb-layout/easyeda-pcb-layout/README.en.md)
