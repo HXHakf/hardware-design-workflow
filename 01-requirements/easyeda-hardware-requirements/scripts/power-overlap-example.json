@@ -1,0 +1,33 @@
+{
+  "_comment": "合成负载，仅用于演示并发压降。电池、射频及刷屏参数须换成对应样机数据。",
+  "context": {"board":"synthetic", "firmware":"synthetic", "basis":"示例时序，未实测"},
+  "battery": {
+    "capacity_mAh": 900,
+    "nominal_V": 3.7,
+    "eol_open_circuit_V": 3.3,
+    "eol_internal_resistance_ohm": 0.9
+  },
+  "system": {
+    "min_input_V": 3.0,
+    "path_resistance_ohm": 0.1
+  },
+  "period_s": 1,
+  "events": [
+    {
+      "name": "Wi-Fi",
+      "current_mA": 240,
+      "duration_ms": 10,
+      "starts_ms": [
+        20
+      ]
+    },
+    {
+      "name": "屏幕刷新",
+      "current_mA": 160,
+      "duration_ms": 10,
+      "starts_ms": [
+        25
+      ]
+    }
+  ]
+}

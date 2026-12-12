@@ -3,7 +3,9 @@
 
 import json
 import math
+from hashlib import sha256
 from pathlib import Path
+from verifier_checks import check_copper
 
 VERIFIER_TEMPLATE = Path(__file__).resolve().parents[1] / "assets" / "layout-verifier.html"
 
@@ -226,9 +228,16 @@ def validate(p):
     return errs
 
 
+def payload(project):
+    return json.dumps(project, ensure_ascii=False, allow_nan=False, separators=(",", ":")).replace("<", r"\u003c")
+
+
 def inject(template_html, project, node):
+    return _insert(template_html, payload(project), node)
+
+
+def _insert(template_html, data, node):
     """把数据写入模板中的 <script type="application/json" id="<node>"> 节点。"""
-    data = json.dumps(project, ensure_ascii=False, allow_nan=False, separators=(",", ":")).replace("<", r"\u003c")
     marker = f'<script type="application/json" id="{node}"></script>'
     if marker not in template_html:
         raise ValueError(f"验证器模板中找不到 {node} 节点")
@@ -242,15 +251,13 @@ def validate_project(project):
         raise ValueError(f"布局项目数据有 {len(errs)} 处问题\n{details}")
 
 
-def render(project, copper=None, *, template=VERIFIER_TEMPLATE):
+def render(project, copper=None, *, template=VERIFIER_TEMPLATE, source_pack=None):
     validate_project(project)
-    html = inject(template.read_text(encoding="utf-8"), project, "project-data")
+    project_data = payload(project)
+    html = _insert(template.read_text(encoding="utf-8"), project_data, "project-data")
     if copper is not None:
-        if not isinstance(copper, dict) or copper.get("kind") != "copper-pack":
-            raise ValueError("--copper 需要 kind=copper-pack 的数据包")
-        grid = copper.get("grid")
-        if (not isinstance(grid, dict) or not _int_ge1(grid.get("nx")) or not _int_ge1(grid.get("ny"))
-                or not _pos(grid.get("cell")) or not isinstance(copper.get("cov"), dict)):
-            raise ValueError("--copper 需要含 grid 和 cov 的栅格化铜皮数据包")
-        html = inject(html, copper, "copper-data")
+        raster = payload(check_copper(project, source_pack, copper))
+        html = _insert(html, raster, "copper-data")
+        digest = sha256((project_data + "\n" + raster).encode("utf-8")).hexdigest()
+        html = _insert(html, digest, "pair-sha256")
     return html

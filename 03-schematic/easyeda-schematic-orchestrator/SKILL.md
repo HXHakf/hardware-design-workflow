@@ -146,6 +146,7 @@ PCB 导入变更、器件放置、布局布线、检查和制造导出按五阶�
    按本机支持导出官方图、网表/BOM和原生工程。列明 offline/live 检查范围与未验证项。
    按[交付证据组织](references/verification.md#交付证据组织)关联原生、补充审计及图面报告，披露宿主修正。
    尚未现场完成时明确保持 incomplete。
+   交给 PCB 时保留同版原生 JLCEDA `design.enet` 和 BOM。改版有历史网表时，用 PCB 布局技能中的 `scripts/schematic_delta.py --before 旧版.enet --after 本版.enet` 查看变更位号、物料属性和受影响网络。供电脚、复位或接口变化随结果交接给固件。
 
 ## 可执行入口
 

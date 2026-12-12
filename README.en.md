@@ -1,96 +1,106 @@
-# EasyEDA Hardware Workflow
+<p align="center">
+  <a href="README.md">简体中文</a> · <strong>English</strong> &nbsp;·&nbsp; <a href="#try-the-pcb-preview-offline">Demo</a> · <a href="#skills">Skills</a> · <a href="#installation">Install</a>
+</p>
 
-[简体中文](README.md) · English
+![EasyEDA Hardware Workflow · U1 in the demo has SDA on pin 3 and SCL on pin 4](assets/readme/pin-map.svg)
 
-Five Agent Skills for hardware design in EasyEDA Pro. Start with a short specification, an existing BOM, a schematic, or a PCB. Each stage produces files and checks the next stage can use.
+**Take a short brief to a reviewable PCB in EasyEDA Pro.** These Agent Skills can also start from a BOM, schematic or existing board. Check each pin before writing a placement, then save and reopen the design to verify what changed.
 
-[Try the PCB preview offline](#try-the-pcb-preview-offline) · [Browse the skills](#skills) · [Install](#installation)
-
-![Five-stage workflow for requirements, component selection, schematics, PCB preview, and layout writeback](assets/readme/workflow.svg)
+| [Native schematic · STM32 + BMP280](03-schematic/easyeda-schematic-orchestrator/docs/images/stm32-bmp280-native.png) | [Interactive PCB preview · synthetic board](04-pcb-html-preview/easyeda-pcb-preview/assets/readme/pcb-preview.webp) |
+| :---: | :---: |
+| [<img src="03-schematic/easyeda-schematic-orchestrator/docs/images/stm32-bmp280-native.png" width="720" alt="Exported schematic with the MCU, sensor, power and debug connections">](03-schematic/easyeda-schematic-orchestrator/docs/images/stm32-bmp280-native.png) | [<img src="04-pcb-html-preview/easyeda-pcb-preview/assets/readme/pcb-preview.webp" width="1100" alt="A separate demo showing a board outline, a mounting hole and component placement in 3D">](04-pcb-html-preview/easyeda-pcb-preview/assets/readme/pcb-preview.webp) |
 
 ## Try the PCB preview offline
 
-Use Python 3.10 or later to generate an interactive preview from the included five-component synthetic board.
+**Swapping SDA and SCL leaves the net count unchanged.** Check individual pins on the five-component demo with Git and Python 3.10+. You can leave the desktop editor closed.
 
 ```sh
 git clone https://github.com/HXHakf/hardware-design-workflow.git
 cd hardware-design-workflow
-pcb_skill=05-pcb-layout/easyeda-pcb-layout
-python3 "$pcb_skill/scripts/preview.py" \
-  --board "$pcb_skill/examples/synthetic-board.json" \
-  --constraints "$pcb_skill/examples/synthetic-constraints.json" \
+pcb=05-pcb-layout/easyeda-pcb-layout
+python3 "$pcb/scripts/preview.py" \
+  --board "$pcb/examples/synthetic-board.json" \
+  --netlist "$pcb/examples/synthetic.enet" \
+  --constraints "$pcb/examples/synthetic-constraints.json" \
   --out runs/preview-demo
 ```
 
-Open `runs/preview-demo/layout.html` in a browser. Switch between 2D and 3D, inspect the underside, move components, and export a placement candidate as JSON. Choose a new output directory for each run.
+Open `runs/preview-demo/`. Choose a fresh output directory for each run.
+
+- **`layout.html`** — Switch between 2D and 3D, inspect the underside, move components and export a placement candidate as JSON. Edits stay in the preview.
+- **`parity.json`** — Expect `status: match` and `pairs: 14`. Both files leave the net name for `H1.1` blank. Confirm that this was intentional. The check covers net assignments. Copper continuity needs a separate check.
+
+<details>
+<summary><strong>Reproduce a wiring error</strong> · What happens if you swap pins 3 and 4 on U1?</summary>
+
+Run this [regression test](05-pcb-layout/easyeda-pcb-layout/tests/test_schematic_parity.py) from the repository root. It swaps the two nets in memory and leaves the source files intact.
+
+```sh
+(cd 05-pcb-layout/easyeda-pcb-layout/tests && \
+  python3 -m unittest -v test_schematic_parity.ParityTests.test_equal_net_counts_different_pins)
+```
+
+| Pin | Schematic | Modified PCB |
+| --- | --- | --- |
+| U1.3 | SDA | SCL |
+| U1.4 | SCL | SDA |
+
+The test reports `OK` when the checker catches both mismatches. Run [schematic_parity.py](05-pcb-layout/easyeda-pcb-layout/scripts/schematic_parity.py) to list discrepancies on your own board.
+
+</details>
 
 ## Skills
 
-Start at the stage that matches the files you have. Each English guide includes illustrations, a worked example, and links to the skill instructions.
+Use [AGENTS.md](AGENTS.md) in a workspace that supports Agent Skills. Start with the files you have or try this prompt.
 
-### 01 Requirements
+> Design a 3.3 V STM32 board that reads a BMP280 over I²C and keeps SWD accessible. Flag any part numbers and interfaces I need to confirm, then draw the schematic and show me a two-layer layout.
 
-![Sensor-board requirements example with 3.3 V input, 100 kHz I²C, and SWD](01-requirements/easyeda-hardware-requirements/assets/readme/requirements.svg)
+| Stage | Check | Output |
+| --- | --- | --- |
+| 01 [Requirements](01-requirements/easyeda-hardware-requirements/README.en.md) | Power, interfaces, board outline and acceptance criteria | Spec and open questions |
+| 02 [Part selection](02-part-selection/schematic-part-selection/README.en.md) | Operating limits, package and LCSC listing | Orderable part numbers and SKUs |
+| 03 [Schematic](03-schematic/easyeda-schematic-orchestrator/README.en.md) | Library parts and [independent review](03-schematic/easyeda-schematic-orchestrator/extras/schematic-verified-layout/README.en.md) after reopening | Drawing, netlist and BOM |
+| 04 [PCB preview](04-pcb-html-preview/easyeda-pcb-preview/README.en.md) | Placement, clearances and silkscreen | Board snapshot, HTML and candidate |
+| 05 [PCB layout](05-pcb-layout/easyeda-pcb-layout/README.en.md) | Authorized writeback, routing by segment and readback | Native DRC and two-layer fabrication checks |
 
-Record the power, interfaces, board outline, and assembly constraints. Mark open questions and explain how each requirement will be checked. Hand off a requirements document or a requirements table. [Requirements guide](01-requirements/easyeda-hardware-requirements/README.en.md)
+Confirm key components, the target project and the scope of edits before writing. Fabrication and purchasing remain human decisions.
 
-### 02 Component selection
+### What to check on a revision
 
-![Example parts for the MCU and pressure sensor, with datasheet, package, and purchasing checks](02-part-selection/schematic-part-selection/assets/readme/part-selection.svg)
+- **Substitutions and pin changes.** [Compare two netlists](05-pcb-layout/easyeda-pcb-layout/references/revision-checks.md#改了什么) to separate changes in part numbers and packages from changes in wiring. A candidate created with a netlist requires that exact file at writeback.
+- **Battery margin.** In the [example load profile](01-requirements/easyeda-hardware-requirements/scripts/power-overlap-example.json), Wi-Fi and display refresh overlap for 5 ms. The average is 4 mA but the peak reaches 400 mA. Estimated input drops to 2.90 V, below the example's 3.00 V minimum. Verify with measurements on hardware.
+- **Copper and return paths.** [Check the board, copper and load inputs](05-pcb-layout/easyeda-pcb-layout/references/revision-checks.md#铜皮与工况) before overlaying data. Without verified copper, use the [early estimates](04-pcb-html-preview/easyeda-pcb-preview/README.en.md#physical-field-verifier) for comparisons.
 
-Screen complete orderable part numbers and packages against the operating conditions. Use manufacturer datasheets for electrical limits and check procurement information for the exact SKU on the Chinese LCSC storefront. Record selected parts and unresolved decisions. [Component selection guide](02-part-selection/schematic-part-selection/README.en.md)
-
-### 03 Schematic design
-
-[![Native EasyEDA Pro export of the STM32F103C8T6 and BMP280 test schematic](03-schematic/easyeda-schematic-orchestrator/docs/images/stm32-bmp280-native.png)](03-schematic/easyeda-schematic-orchestrator/docs/images/stm32-bmp280-native.png)
-
-Draw from the approved circuit and actual component library entries. After saving and reopening the drawing, check reference designators, physical pins, and nets. Hand off the schematic, netlist, BOM, and drawing review from the same revision. [Schematic design guide](03-schematic/easyeda-schematic-orchestrator/README.en.md)
-
-#### Independent schematic review
-
-![I2C_SCL example that traces STM32 PB6 to the BMP280 SCL pin and illustrates schematic review checks](03-schematic/easyeda-schematic-orchestrator/extras/schematic-verified-layout/assets/readme/schematic-review.svg)
-
-Review physical connections and logical nets independently. Check crossings, labels, and the reading order of functional blocks against the same drawing revision. [Independent schematic review guide](03-schematic/easyeda-schematic-orchestrator/extras/schematic-verified-layout/README.en.md)
-
-### 04 PCB layout preview
-
-![3D view of the synthetic PCB with a board outline, components, pads, and a mounting hole](04-pcb-html-preview/easyeda-pcb-preview/assets/readme/pcb-preview.webp)
-
-Generate a local `layout.html` from a snapshot with a board outline and footprints. Inspect clearances, ratsnest connections, and silkscreen on each side. Export the selected placement and keep it with the matching `board.json` and `project.json`. [PCB layout preview guide](04-pcb-html-preview/easyeda-pcb-preview/README.en.md)
-
-Generate `verifier.html` for the same PCB revision to inspect supply and return paths, relative near-field EMI, plane resonances, and cooling scenarios. Before creating a PCB, use `layout-planner.html` to try a board outline and component placement and inspect the congestion heatmap. [Web views and runnable examples](04-pcb-html-preview/easyeda-pcb-preview/README.en.md#physical-field-verifier)
-
-### 05 PCB layout writeback and fabrication checks
-
-![PCB writeback sequence covering candidate selection, saving and reopening, and readback checks](05-pcb-layout/easyeda-pcb-layout/assets/readme/pcb-writeback.svg)
-
-Check the selected candidate, source revision, and authorized write scope. Save, reopen, and verify the resulting placement, pads, and silkscreen. The skill also supports authorized routing between specified pads and checks native DRC results, Gerbers, drills, and assembly files for two-layer boards. [PCB layout guide](05-pcb-layout/easyeda-pcb-layout/README.en.md)
+[Design references and offline tests (Chinese)](docs/hardware-workflow-review.md) · [Desktop CLI verification](docs/official-cli-verification.md)
 
 ## Installation
 
-Open the checkout in a local host that supports Agent Skills. Use [AGENTS.md](AGENTS.md) to find the entry point for your task. For use across workspaces, register skills in the directory your host expects, such as `~/.agents/skills/` for Codex or `~/.gemini/config/skills/` for Antigravity.
+Register each complete skill directory containing `SKILL.md` with your host. Codex can use `~/.agents/skills/`. Enable requirements, part selection and preview as needed. Preview uses the scripts and assets from stage 05. See the [LCSC research guide](02-part-selection/schematic-part-selection/references/lcsc-research.md) for online selection.
 
-- Register the complete **requirements**, **component selection**, and **PCB preview** skill directories. PCB preview uses the scripts and assets in the PCB layout skill. Online component research uses Agent Reach. [LCSC research guide](02-part-selection/schematic-part-selection/references/lcsc-research.md)
-- Use the **schematic** installer to set up the complete skill and an isolated `eso` runtime.
+<details>
+<summary><strong>Install schematic and PCB tools</strong> · Run from the repository root</summary>
 
-  ```sh
-  python3 03-schematic/easyeda-schematic-orchestrator/scripts/install.py --dry-run
-  python3 03-schematic/easyeda-schematic-orchestrator/scripts/install.py
-  ```
+Preview the installation plan, then install the schematic skill with its isolated `eso` environment. See the [setup guide](03-schematic/easyeda-schematic-orchestrator/docs/AI-SETUP.md) for paths, Windows instructions and smoke tests.
 
-  See the [schematic setup guide](03-schematic/easyeda-schematic-orchestrator/docs/AI-SETUP.md) for installation paths, Windows instructions, and a smoke test.
+```sh
+python3 03-schematic/easyeda-schematic-orchestrator/scripts/install.py --dry-run
+python3 03-schematic/easyeda-schematic-orchestrator/scripts/install.py
+```
 
-- Install **PCB layout** separately by setting `PCB_SKILL_DIR` to a new skill directory supported by your host.
+The PCB installer needs a new directory under an existing parent.
 
-  ```sh
-  python3 05-pcb-layout/easyeda-pcb-layout/scripts/install.py --dest "$PCB_SKILL_DIR"
-  python3 "$PCB_SKILL_DIR/scripts/official_pcb.py" --help
-  ```
+```sh
+PCB_SKILL_DIR="$HOME/.agents/skills/easyeda-pcb-layout"
+python3 05-pcb-layout/easyeda-pcb-layout/scripts/install.py --dest "$PCB_SKILL_DIR"
+python3 "$PCB_SKILL_DIR/scripts/official_pcb.py" --help
+```
 
-Live editor operations use the desktop client's `LCEDA-Pro` CLI and public `eda.*` APIs. Check the editor mode, project, document, and edit branch before use. The existing `easyeda` tools can compile schematic plans and generate routing candidates offline. Two-layer Gerber analysis uses the version of Gerbonara pinned by the PCB layout skill. [Editor verification notes](docs/official-cli-verification.md)
+</details>
+
+Live editing uses the desktop client's `LCEDA-Pro` CLI and public `eda.*` APIs. Check editor mode, write access, project, document and branch first. Offline compilation can use `easyeda`. Two-layer Gerber checks use the version of Gerbonara pinned in stage 05.
 
 ## Source and license
 
-The repository is MIT licensed. The schematic, component selection, and PCB code originated in `easyeda-schematic-orchestrator` at `4a5e805`. The preview adapts the layout planner from `low-power-iot-hardware-design`. The upstream and Three.js licenses are included with the assets. [MIT license](LICENSE) · [Upstream notices](05-pcb-layout/easyeda-pcb-layout/assets/UPSTREAM.md)
+[MIT license](LICENSE) · [Third-party notices](NOTICE) · [Layout tools and Three.js](05-pcb-layout/easyeda-pcb-layout/assets/UPSTREAM.md) · [Standalone schematic v0.2.1 release](https://github.com/HXHakf/hardware-design-workflow/releases/tag/v0.2.1)
 
-The source ZIP, wheel, and checksums for the earlier standalone schematic version are available in the [v0.2.1 release](https://github.com/HXHakf/hardware-design-workflow/releases/tag/v0.2.1).
+Schematic, selection and PCB code originated in `easyeda-schematic-orchestrator` at `4a5e805`. The layout preview and power budget adapt work from `low-power-iot-hardware-design`. The relevant licenses ship with this repository.

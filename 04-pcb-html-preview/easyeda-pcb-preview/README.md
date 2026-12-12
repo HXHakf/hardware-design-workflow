@@ -70,7 +70,7 @@ python3 "$pcb_skill/scripts/epro_to_verifier.py" \
   -o runs/pcb-verifier-demo/verifier.html
 ```
 
-项目输入使用与布局快照同版的 `.epro2`（包含 `.epru`）或板级数据包。归档中有多块 PCB 时，用 `--pcb` 指定板名。按实际电源树、供电与接地引脚、负载电流、叠层和功耗填写 `verify.json`，并记录采用的默认值。布线前可按候选路径估算。已有同一版 PCB 的栅格化铜皮数据包（含 `grid` 和 `cov`）时，用 `--copper` 叠加实际铜几何进行简化分析。
+项目输入使用与布局快照同版的 `.epro2`（包含 `.epru`）或板级数据包。归档中有多块 PCB 时，用 `--pcb` 指定板名。按实际电源树、供电与接地引脚、负载电流、叠层和功耗填写 `verify.json`，并记录采用的默认值。布线前可按候选路径估算。有可信同轮导出记录时，把板文件和铜包摘要写入 `verify.json` 的 `inputs`，按[同版核对说明](../../05-pcb-layout/easyeda-pcb-layout/references/revision-checks.md)加 `--copper`。缺少来源或实测工况时将分析范围写清。
 
 要直接体验平面谐振，在克隆后用浏览器打开 PCB 布局 Skill 下的 [`assets/layout-verifier.html`](../../05-pcb-layout/easyeda-pcb-layout/assets/layout-verifier.html)，切到「电磁 → 平面谐振」。内置例子使用四层叠层。
 

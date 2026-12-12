@@ -7,6 +7,10 @@ description: 用嘉立创桌面官方 CLI 采集 PCB 和写回已授权的摆位
 
 从 `easyeda-pcb-preview` 接收原始 `board.json`、同轮 `preview/project.json` 和用户选中的摆位 JSON。用目标 PCB 的新鲜完整快照核对来源版本和写入范围，有变化时重新生成候选。需要补做预览时使用下文命令。现场读写使用本机嘉立创 EDA 专业版的官方 `LCEDA-Pro`。云工程按实际编辑分支绑定，只读核对时也需要明确目标。
 
+## 改版与图板一致性
+
+按[改版、图板对账和铜皮核对](references/revision-checks.md)选择对应步骤。原理图交接使用当前 `.enet`，在下文 `preview.py` 和 `writeback.py plan / apply / verify` 命令中都加 `--netlist "$RUN/design.enet"`。预览会核对逐脚网络并把网表摘要绑定到候选。有历史网表时先比对变更。单独处理 PCB 时保留原入口，注明原理图核对范围。
+
 ## 从 PCB 打开可视化
 
 1. 用 `LCEDA-Pro doctor` 和 `LCEDA-Pro session list` 找到目标会话，再在会话内核对运行模式、工程、PCB 和云分支。向已有板导入原理图变更时，先核对变更清单和原理图版本。布局 Skill 从一块已有封装、焊盘和板框的 PCB 接手。
@@ -49,7 +53,7 @@ python3 scripts/preview.py --board "$RUN/board.json" --constraints "$RUN/constra
 
 ### 在布局页试走局部网络
 
-在已确定的布局上指定两端焊盘、网络、层和线宽。下面是一条顶层候选的需求格式。实际位号、焊盘号、线宽与网络专用规则从当前板读取，搜索步长和绕行范围以 mil 为单位。
+默认逐段规划端点、层、线宽、过孔和回流路径。只有用户明确要求自动求解时才使用本节求解器。在已确定的布局上指定两端焊盘、网络、层和线宽。下面是一条顶层候选的需求格式。实际位号、焊盘号、线宽与网络专用规则从当前板读取，搜索步长和绕行范围以 mil 为单位。
 
     [{"schemaVersion":1,"units":"mil","net":"CC1","from":"J1.A5","to":"R1.1","layer":1,"widthMil":10,"stepMil":5,"maxDetourMil":80,"maxStates":100000}]
 

@@ -152,6 +152,7 @@ body.drop #drop-hint { display: flex; }
 <div id="drop-hint">松开以载入布局 JSON 或铜皮数据包</div>
 <script type="application/json" id="project-data"></script>
 <script type="application/json" id="copper-data"></script>
+<script type="application/json" id="pair-sha256"></script>
 <script type="application/json" id="example-data">{
   "version": 1,
   "name": "BLE IMU 温湿度节点（验证示例）",
@@ -3643,19 +3644,6 @@ const t="170",e={LEFT:0,MIDDLE:1,RIGHT:2,ROTATE:0,DOLLY:1,PAN:2},n={ROTATE:0,PAN
     };
   }
 
-  /** 让项目的板框、器件位置与实际布板一致（以铜皮数据包为准）。 */
-  function alignProject(raw, pack) {
-    const p = JSON.parse(JSON.stringify(raw));
-    p.board.outline = { type: 'polygon', points: pack.board.outline };
-    const byRef = new Map(pack.parts.map((q) => [q.ref, q]));
-    for (const list of [p.parts || [], p.satellites || []]) for (const it of list) {
-      const q = byRef.get(it.ref);
-      if (!q) continue;
-      it.placed = { ...(it.placed || { rot: 0 }), x: q.x, y: q.y, side: q.side };
-    }
-    return p;
-  }
-
   /** 某网络在某器件上的焊盘所在格子（按层）。找不到时退回到引脚估计位置附近的铜。 */
   function padCells(st, net, ref, fallbackPt) {
     const pk = st.pack, n = pk.nets.get(net), g = st.g, out = [];
@@ -3972,7 +3960,7 @@ const t="170",e={LEFT:0,MIDDLE:1,RIGHT:2,ROTATE:0,DOLLY:1,PAN:2},n={ROTATE:0,PAN
     return { cov: a, grid: { nx: st.g.nx, ny: st.g.ny, cell: st.g.cell, x0: st.g.x0, y0: st.g.y0 } };
   }
 
-  LP.copper = { load, alignProject, rleDecode, analyzeCurrent, thermalInputs, netGeom, emiChecks, planeShape, layerImage, padCells, solveNet };
+  LP.copper = { load, rleDecode, analyzeCurrent, thermalInputs, netGeom, emiChecks, planeShape, layerImage, padCells, solveNet };
 })(globalThis.LP = globalThis.LP || {});
 
 /* ---- js/analysis.js ---- */
@@ -3996,9 +3984,8 @@ const t="170",e={LEFT:0,MIDDLE:1,RIGHT:2,ROTATE:0,DOLLY:1,PAN:2},n={ROTATE:0,PAN
   function init(raw, copper) {
     cache = new Map();
     pack = copper && LP.copper ? LP.copper.load(copper) : null;
-    // 阶段 R：板框和器件位置以实际布板为准，网格与数据包逐格对齐
-    const proj = pack ? LP.copper.alignProject(raw, pack) : raw;
-    st = V.prepare(proj, { maxCells: 160, grid: pack ? pack.grid : null });
+    // 只沿用栅格，不允许外部铜包更改板框和器件位置。
+    st = V.prepare(raw, { maxCells: 160, grid: pack ? pack.grid : null });
     st.stage = pack ? 'R' : 'P';
     st.pack = pack;
     return summary();
@@ -5443,6 +5430,12 @@ const t="170",e={LEFT:0,MIDDLE:1,RIGHT:2,ROTATE:0,DOLLY:1,PAN:2},n={ROTATE:0,PAN
     },
 
     async load(project, copper) {
+      // 只复用由 Python 校验过的同一项目、工况和铜包。失败时保持原视图。
+      const sameProject = JSON.stringify(project) === this.validatedProject;
+      if (copper && (!sameProject || JSON.stringify(copper) !== this.validatedCopper)) {
+        this.toast('铜皮未与此版工程、工况一起核对，已拒绝载入。请从源板重新生成页面。');
+        return;
+      }
       this.res = {}; this.token++;
       this.setBusy(true, '正在读入项目…');
       try {
@@ -5450,13 +5443,16 @@ const t="170",e={LEFT:0,MIDDLE:1,RIGHT:2,ROTATE:0,DOLLY:1,PAN:2},n={ROTATE:0,PAN
       } catch (err) { this.setBusy(false); this.fatal('读入失败：' + err.message); return; }
       this.setBusy(false);
       this.project = project; this.copper = copper || null;
+      this.evidence = sameProject ? {...project.evidence} : {power: 'unverified'};
+      if (!copper) delete this.evidence.copperSha256;
       const s = this.sum;
       this.opt.ta = s.env.ta_c;
       this.sel.load = s.loads.length ? s.loads.reduce((b, l, i) => (l.i_avg_ma > s.loads[b].i_avg_ma ? i : b), 0) : -1;
       this.sel.heatRef = s.thermal.length ? s.thermal.reduce((b, t) => (t.p_w > b.p_w ? t : b), s.thermal[0]).part : null;
       $('proj-name').textContent = s.name || '未命名项目';
       const badge = $('stage-badge');
-      badge.textContent = s.stage === 'R' ? '布线后 · 简化模型' : '布线前 · 估计';
+      badge.textContent = s.stage === 'R' ? '同版铜皮 · 简化模型' :
+        (this.evidence.power === 'explicit' ? '无铜皮 · 估算' : '无铜皮 · 工况待核');
       badge.className = 'badge ' + (s.stage === 'R' ? 'r' : 'p');
       $('calc-mode').textContent = this.client.mode === 'worker' ? '' : '（主线程计算）';
       this.viewer.setBoard(s);
@@ -5488,12 +5484,13 @@ const t="170",e={LEFT:0,MIDDLE:1,RIGHT:2,ROTATE:0,DOLLY:1,PAN:2},n={ROTATE:0,PAN
       for (const f of files || []) {
         try {
           const j = JSON.parse(await f.text());
-          if (j.kind === 'copper-pack') copper = j; else if (j.board && j.parts) project = j;
-        } catch (e) { this.toast(`${f.name} 不是有效的 JSON`); }
+          if (j.kind === 'copper-pack' && !copper) copper = j;
+          else if (j.board && j.parts && !project && j.kind !== 'copper-pack') project = j;
+          else throw new Error();
+        } catch (e) { this.toast('请选择单一项目或配套铜皮 JSON，已保留当前视图。'); return; }
       }
       if (!project && !copper) return;
-      if (copper && !project) { project = this.project; this.toast('已载入铜皮数据包，切换到布线后验证'); }
-      await this.load(project, copper || (project === this.project ? this.copper : null));
+      await this.load(project || this.project, copper);
     },
     setBusy(on, text) {
       this.busy += on ? 1 : -1;
@@ -5860,6 +5857,7 @@ const t="170",e={LEFT:0,MIDDLE:1,RIGHT:2,ROTATE:0,DOLLY:1,PAN:2},n={ROTATE:0,PAN
     async exportReport() {
       const r = await this.run('report', [{}], '正在逐项计算报告…');
       if (!r) return;
+      r.evidence = this.evidence;
       download(`${(this.sum.name || 'layout').replace(/[\\/:*?"<>|]/g, '_')}-verify-report.json`, JSON.stringify(r, null, 2), 'application/json');
       const c = r.findings.reduce((m, f) => ((m[f.sev] = (m[f.sev] || 0) + 1), m), {});
       this.toast(`报告已导出：${['P0', 'P1', 'P2', 'P3'].filter((k) => c[k]).map((k) => `${k} ${c[k]} 条`).join('，') || '没有结论'}`);
@@ -5980,6 +5978,20 @@ const t="170",e={LEFT:0,MIDDLE:1,RIGHT:2,ROTATE:0,DOLLY:1,PAN:2},n={ROTATE:0,PAN
   window.addEventListener('DOMContentLoaded', async () => {
     const project = readJSON('project-data') || readJSON('example-data');
     const copper = readJSON('copper-data');
+    const expected = document.getElementById('pair-sha256').textContent;
+    const payload = document.getElementById('project-data').textContent;
+    const raster = document.getElementById('copper-data').textContent;
+    if (raster || expected) {
+      const bytes = new TextEncoder().encode(payload + '\n' + raster);
+      const hash = globalThis.crypto?.subtle && await crypto.subtle.digest('SHA-256', bytes);
+      const actual = hash && Array.from(new Uint8Array(hash), x => x.toString(16).padStart(2, '0')).join('');
+      if (!copper || !readJSON('project-data') || !expected || actual !== expected) {
+        document.getElementById('right').textContent = '工程、工况与铜皮校验失败，已停止计算。请从源板重新生成页面。';
+        return;
+      }
+      LP.App.validatedCopper = JSON.stringify(copper);
+    }
+    LP.App.validatedProject = JSON.stringify(project);
     if (!project) { document.getElementById('right').textContent = '页面里没有项目数据。用"打开"选择布局规划器导出的布局 JSON。'; return; }
     await LP.App.boot(project, copper);
     window.__LV_READY = true;

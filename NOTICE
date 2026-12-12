@@ -1,3 +1,8 @@
+The power budget tool in 01-requirements adapts scripts/power_budget.py
+from donghuixin/low-power-iot-hardware-design at 3b04fb20e1d52e23682a7ffae6347ec6d31f7cbe.
+Local additions cover event overlap, explicit unknowns and reproducible tests.
+See 01-requirements/easyeda-hardware-requirements/scripts/power_budget.LICENSE.
+
 This project interoperates with easyeda-agent by zhoushoujianwork and contributors:
 https://github.com/zhoushoujianwork/easyeda-agent
 

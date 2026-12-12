@@ -5,17 +5,21 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from board_model import project_from_dump
+from desktop_online import read_json
+import schematic_parity
 from inspection import drc_view, track_view
 from render_planner import render
 
 
-def make_preview(board_path, constraints_path, destination, native_3d=None, routes=None, drc_run=None, fab_run=None):
+def make_preview(board_path, constraints_path, destination, native_3d=None, routes=None, drc_run=None, fab_run=None,
+                 *, netlist=None):
     if destination.exists():
         raise FileExistsError(f"输出目录已存在，请另选新目录：{destination}")
     board_bytes = board_path.read_bytes()
-    board = json.loads(board_bytes)
-    constraints = json.loads(constraints_path.read_text(encoding="utf-8")) if constraints_path else None
+    board = read_json(board_bytes)
+    constraints = read_json(constraints_path.read_bytes()) if constraints_path else None
     project = project_from_dump(board, constraints)
+    parity = schematic_parity.bind(project, board, netlist.read_bytes()) if netlist else None
     assembly = None
     if native_3d is not None:
         from native_assembly import from_export
@@ -25,6 +29,8 @@ def make_preview(board_path, constraints_path, destination, native_3d=None, rout
     with TemporaryDirectory(dir=destination.parent) as scratch:
         result = Path(scratch) / "preview"
         result.mkdir()
+        if parity:
+            (result / "parity.json").write_text(json.dumps(parity, indent=2, ensure_ascii=False), encoding="utf-8")
         review = None
         if routes is not None:
             from route_review import make_review
@@ -53,6 +59,7 @@ def make_preview(board_path, constraints_path, destination, native_3d=None, rout
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--board", type=Path, required=True, help="原生 PCB dump JSON")
+    parser.add_argument("--netlist", type=Path, help="原理图交接时用同版 JLCEDA .enet 核对物理脚与网络")
     parser.add_argument("--constraints", type=Path, help="可选的机械及外围件关联约束")
     parser.add_argument("--native-3d", type=Path, help="同一已保存 PCB 的原生 OBJ 导出目录")
     parser.add_argument("--routes", type=Path, help="要进行离线求解和复验的焊盘对需求 JSON 数组")
@@ -62,13 +69,14 @@ def main():
     args = parser.parse_args()
     try:
         print(make_preview(args.board, args.constraints, args.out, args.native_3d, args.routes, args.drc_run,
-                           args.fab_run).resolve())
+                           args.fab_run, netlist=args.netlist).resolve())
+        print("逐脚网络归属一致，见 parity.json。空网名另核 NC。" if args.netlist else "仅 PCB 预览，未核对原理图网表。")
         if args.routes:
             review = json.loads((args.out / "routes" / "review.json").read_bytes())
             print(f"局部布线复核 {review['status']}，报告位于 {args.out / 'routes' / 'review.json'}")
             if review["status"] != "pass":
                 parser.exit(1)
-    except (KeyError, ValueError, OSError) as error:
+    except (KeyError, ValueError, TypeError, AttributeError, OSError) as error:
         parser.exit(1, f"预览生成失败：{error}\n")
     except ModuleNotFoundError as error:
         if not args.fab_run or error.name != "gerbonara":

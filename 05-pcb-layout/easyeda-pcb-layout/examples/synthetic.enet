@@ -1,0 +1,34 @@
+{
+  "version": "2.0.0",
+  "projectId": "synthetic-project",
+  "components": {
+    "fixture-sch-U1": {
+      "props": {"Designator":"U1", "Unique ID":"fixture-sch-U1"},
+      "pinInfoMap": {
+        "1":{"number":"1", "net":"VDD"}, "2":{"number":"2", "net":"GND"},
+        "3":{"number":"3", "net":"SDA"}, "4":{"number":"4", "net":"SCL"}
+      }
+    },
+    "fixture-sch-U2": {
+      "props": {"Designator":"U2", "Unique ID":"fixture-sch-U2"},
+      "pinInfoMap": {
+        "1":{"number":"1", "net":"VDD"}, "2":{"number":"2", "net":"SCL"},
+        "3":{"number":"3", "net":"GND"}, "4":{"number":"4", "net":"SDA"}
+      }
+    },
+    "fixture-sch-J1": {
+      "props": {"Designator":"J1", "Unique ID":"fixture-sch-J1"},
+      "pinInfoMap": {
+        "1":{"number":"1", "net":"VDD"}, "2":{"number":"2", "net":"SDA"}, "3":{"number":"3", "net":"GND"}
+      }
+    },
+    "fixture-sch-C1": {
+      "props": {"Designator":"C1", "Unique ID":"fixture-sch-C1"},
+      "pinInfoMap": {"1":{"number":"1", "net":"VDD"}, "2":{"number":"2", "net":"GND"}}
+    },
+    "fixture-sch-H1": {
+      "props": {"Designator":"H1", "Unique ID":"fixture-sch-H1"},
+      "pinInfoMap": {"1":{"number":"1", "net":""}}
+    }
+  }
+}

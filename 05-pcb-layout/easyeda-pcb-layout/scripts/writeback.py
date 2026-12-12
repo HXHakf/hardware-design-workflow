@@ -13,6 +13,7 @@ from desktop_online import Refused, assert_target, read_json, require
 from official_board import board_editor, bound_snapshot, official_capture, reopen_pcb, same_context, same_snapshot, save_pcb, source_file
 from official_support import make_available
 from placement_checks import checked_silk, ordered_moves, polygon_relation, silk_conflicts
+import schematic_parity
 
 MM_PER_MIL = 0.0254
 TOL_MIL = 0.005
@@ -107,8 +108,12 @@ def copper_nets(board):
     return result
 
 
-def project_targets(board, project, candidate):
+def project_targets(board, project, candidate, *, netlist=None):
     trusted = project_from_dump(board, project["easyeda"].get("constraints", {}))
+    if netlist is not None:
+        schematic_parity.bind(trusted, board, netlist)
+    require(trusted["easyeda"].get("netlistSha256") == project["easyeda"].get("netlistSha256"),
+            "请提供预览时的同一份 --netlist，网表有变需重新比对并导出候选")
     comparable = trusted
     if "silk" not in project["board"]:
         # Earlier previews had no text projection. Always check newly derived silk below.
@@ -185,8 +190,8 @@ def inside_outline(box, outline):
     return inside and not crosses
 
 
-def plan(board, project, candidate):
-    moves = project_targets(board, project, candidate)
+def plan(board, project, candidate, *, netlist=None):
+    moves = project_targets(board, project, candidate, netlist=netlist)
     return {"source": candidate["source"], "count": len(moves), "moves": moves}
 
 
@@ -268,12 +273,12 @@ def check_readback(board, observed, completed):
             "moved": list(completed)}
 
 
-def verify(board, project, candidate, observed):
+def verify(board, project, candidate, observed, *, netlist=None):
     target = {k: board["capture"][k] for k in ("projectUuid", "documentUuid", "documentType", "windowId")}
     require(target["documentType"] == "pcb" and all(target.values()), "incomplete PCB capture identity")
     assert_capture(board, target)
     assert_readback_identity(board, observed)
-    moves = project_targets(board, project, candidate)
+    moves = project_targets(board, project, candidate, netlist=netlist)
     return check_readback(board, observed, {entry["ref"]: entry for entry in moves})
 
 
@@ -349,8 +354,8 @@ class Live:
         self.record("reopen", {"beforeSession": original, "afterSession": self.editor.target.session,
                               **evidence})
 
-def apply_live(board, project, candidate, target, live):
-    moves = project_targets(board, project, candidate)
+def apply_live(board, project, candidate, target, live, *, netlist=None):
+    moves = project_targets(board, project, candidate, netlist=netlist)
     assert_capture(board, target)
     completed = {}
     live.guard(board)
@@ -388,6 +393,7 @@ def main(argv=None):
     modes = parser.add_subparsers(dest="mode", required=True)
     for mode in ("plan", "verify", "apply"):
         cmd = modes.add_parser(mode)
+        cmd.add_argument("--netlist", type=Path, help="预览绑定的同版 .enet 文件")
         for flag in ("board", "project", "candidate"):
             cmd.add_argument("--" + flag, type=Path, required=True)
         if mode == "verify":
@@ -406,27 +412,32 @@ def main(argv=None):
     try:
         # Read once. The bytes approved, parsed, archived and applied must agree.
         raw = {k: getattr(args, k).read_bytes() for k in ("board", "project", "candidate")}
+        netlist = args.netlist.read_bytes() if args.netlist else None
         board, project, candidate = (read_json(raw[k]) for k in ("board", "project", "candidate"))
         digest = hashlib.sha256(raw["candidate"]).hexdigest()
         if args.mode == "plan":
-            result = {**plan(board, project, candidate), "candidateSha256": digest}
+            result = {**plan(board, project, candidate, netlist=netlist), "candidateSha256": digest}
         elif args.mode == "verify":
-            result = verify(board, project, candidate, read_json(args.observed.read_bytes()))
+            result = verify(board, project, candidate, read_json(args.observed.read_bytes()), netlist=netlist)
         else:
             require(digest == args.selected_sha256, "selected candidate file SHA256 mismatch")
+            if netlist is not None or "netlistSha256" in project["easyeda"]:
+                plan(board, project, candidate, netlist=netlist)
             target = dict(projectUuid=args.project_uuid, documentUuid=args.doc_uuid, windowId=args.window, documentType="pcb")
             require(all(v.strip() for v in target.values()), "empty target")
             args.evidence_dir.mkdir(mode=0o700, parents=False, exist_ok=False)
             journal = args.evidence_dir
             for k, data in raw.items():
                 (journal / (k + ".json")).write_bytes(data)
+            if netlist is not None:
+                (journal / "design.enet").write_bytes(netlist)
             assert_capture(board, target)
             proof = read_json(args.cloud_edit_proof.read_bytes()) if args.cloud_edit_proof else None
             if proof is not None:
                 (journal / "cloud-edit-proof.json").write_text(json.dumps(proof, indent=2), encoding="utf-8")
             with board_editor(board, journal / "official", args.lceda, writable=True, cloud_proof=proof) as editor:
                 client = Live(editor, journal)
-                result = apply_live(board, project, candidate, target, client)
+                result = apply_live(board, project, candidate, target, client, netlist=netlist)
             result["candidateSha256"] = digest
             (journal / "result.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
         print(json.dumps(result, ensure_ascii=False, indent=2))

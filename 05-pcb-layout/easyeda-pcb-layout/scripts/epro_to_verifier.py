@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from hashlib import sha256
 from collections import defaultdict
 import json
 from pathlib import Path
@@ -12,7 +13,9 @@ import sys
 import zipfile
 
 from epro_import import import_epro
+from desktop_online import read_json, require
 from render_verifier import render
+from verifier_checks import power_nets
 
 
 def classify_role(ref: str, value: str, nets: set[str] | None = None) -> tuple[str, float, float]:
@@ -379,32 +382,46 @@ def main() -> int:
 
     src = args.input.resolve()
     try:
+        board_bytes = src.read_bytes()
         if src.suffix.lower() == ".json":
             if args.pcb:
                 ap.error("--pcb 仅适用于工程输入")
-            pack = json.loads(src.read_text(encoding="utf-8"))
+            pack = read_json(board_bytes)
         else:
-            pack = import_epro(src, args.pcb)
+            pack = import_epro(src, args.pcb, data=board_bytes)
         if (not isinstance(pack, dict) or not isinstance(pack.get("board"), dict)
                 or not isinstance(pack.get("parts"), list) or not pack["parts"]
                 or not isinstance(pack.get("nets"), list)):
             raise ValueError("输入需要包含板框、器件和网络的板级数据包")
-        verify_override = json.loads(args.verify_json.read_text(encoding="utf-8")) if args.verify_json else {}
+        verify_bytes = args.verify_json.read_bytes() if args.verify_json else b"{}"
+        verify_override = read_json(verify_bytes)
         if not isinstance(verify_override, dict):
             raise ValueError("--verify-json 需要 JSON 对象")
-        if not verify_override.get("sources") or not verify_override.get("loads"):
+        explicit = bool(verify_override.get("sources") and verify_override.get("loads") and verify_override.get("gnd_net"))
+        if not explicit:
             print("电源或负载使用推断值。请按实际电源树、焊盘和负载工况核对。", file=sys.stderr)
 
         project = build_layout_project(pack, args.name or src.stem, verify_override=verify_override)
-        copper = json.loads(args.copper.read_text(encoding="utf-8")) if args.copper else None
-        html = render(project, copper)
+        ev = project["evidence"] = {"boardSha256": sha256(board_bytes).hexdigest(), "pcb": args.pcb,
+                                    "verifySha256": sha256(verify_bytes).hexdigest(),
+                                    "power": "explicit" if explicit else "inferred"}
+        if "inputs" in verify_override:
+            pins = verify_override["inputs"]
+            require(isinstance(pins, dict) and pins.get("boardSha256") == ev["boardSha256"]
+                    and pins.get("pcb") == args.pcb, "verify.inputs.boardSha256 或所选 PCB 与源板不同")
+        if explicit and not args.copper:
+            power_nets(project)
+        copper = args.copper.read_bytes() if args.copper else None
+        if copper is not None:
+            ev["copperSha256"] = sha256(copper).hexdigest()
+        html = render(project, copper, source_pack=pack)
         out_html = args.out or src.with_name(f"{src.stem}-verify.html")
         out_html.parent.mkdir(parents=True, exist_ok=True)
         if args.layout_out:
             args.layout_out.parent.mkdir(parents=True, exist_ok=True)
             args.layout_out.write_text(json.dumps(project, ensure_ascii=False, indent=2), encoding="utf-8")
         out_html.write_text(html, encoding="utf-8")
-    except (OSError, ValueError, zipfile.BadZipFile) as error:
+    except (OSError, ValueError, KeyError, AttributeError, TypeError, IndexError, zipfile.BadZipFile) as error:
         ap.exit(1, f"{error}\n")
     print(f"已生成 2D/3D PCB 验证器: {out_html} ({out_html.stat().st_size // 1024} KB)")
     return 0

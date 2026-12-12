@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import argparse
+from io import BytesIO
 import json
 import math
 import sys
@@ -16,17 +17,17 @@ from pathlib import Path
 MIL = 0.0254
 
 
-def read_docs(path):
+def read_docs(path, *, data=None):
     """返回 [(docType, uuid, title, records)]，records = [(type, id, body)]。"""
     p = Path(path)
     if p.suffix.lower() in (".epro2", ".zip", ".epro"):
-        with zipfile.ZipFile(p) as z:
+        with zipfile.ZipFile(p if data is None else BytesIO(data)) as z:
             name = next((n for n in z.namelist() if n.lower().endswith(".epru")), None)
             if name is None:
                 raise ValueError("归档里没有 .epru 数据")
             text = z.read(name).decode("utf-8")
     else:
-        text = p.read_text(encoding="utf-8")
+        text = p.read_text(encoding="utf-8") if data is None else data.decode("utf-8")
     docs, cur = [], None
     for ln in text.split("\n"):
         if not ln.strip():
@@ -100,8 +101,8 @@ def rect_path(path):
     return [(x, y), (x + w, y), (x + w, y - h), (x, y - h)]
 
 
-def import_epro(path, pcb_title=None):
-    docs = read_docs(path)
+def import_epro(path, pcb_title=None, *, data=None):
+    docs = read_docs(path, data=data)
     pcbs = [d for d in docs if d[0] == "PCB" and (pcb_title is None or d[2] == pcb_title)]
     if not pcbs:
         raise ValueError(f"工程里没有标题为 {pcb_title!r} 的 PCB" if pcb_title else "工程里没有 PCB 文档")

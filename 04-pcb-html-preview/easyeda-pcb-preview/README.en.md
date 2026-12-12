@@ -70,7 +70,7 @@ python3 "$pcb_skill/scripts/epro_to_verifier.py" \
   -o runs/pcb-verifier-demo/verifier.html
 ```
 
-For a real board, use an `.epro2` archive containing an `.epru` file or a board data pack from the same revision as the layout snapshot. Use `--pcb` to select a named PCB in a multi-board archive. Fill in the actual power tree, supply and ground pins, load currents, stackup, and power dissipation in `verify.json`, and record any defaults. Before routing, the page estimates candidate paths. After routing, pass an existing rasterized copper pack with `grid` and `cov` from the same board revision with `--copper` to use actual copper geometry in the simplified model.
+For a real board, use an `.epro2` archive containing an `.epru` file or a board data pack from the same revision as the layout snapshot. Use `--pcb` to select a named PCB in a multi-board archive. Fill in the actual power tree, supply and ground pins, load currents, stackup, and power dissipation in `verify.json`, and record any defaults. Before routing, the page estimates candidate paths. For `--copper`, supply a matching raster with `grid` and `cov`. Use the reviewed export record for `inputs.boardSha256` and `inputs.copperSha256` in `verify.json` (raw file hashes), plus `inputs.pcb` when selecting a board with `--pcb`. Specify ground, sources, loads and operating currents. If provenance is unknown, omit `--copper` and label the result as an estimate.
 
 To try plane resonances, open the cloned PCB layout skill's [`assets/layout-verifier.html`](../../05-pcb-layout/easyeda-pcb-layout/assets/layout-verifier.html) in a browser and choose **电磁 → 平面谐振**. The built-in example uses a four-layer stackup.
 

@@ -17,10 +17,10 @@ def main():
     parser.add_argument("--check", action="store_true", help="只校验项目数据")
     parser.add_argument("--template", type=Path, help="使用指定的 HTML 模板")
     parser.add_argument("--verifier", action="store_true", help="生成物理场验证器")
-    parser.add_argument("--copper", type=Path, help="与 --verifier 一起使用的栅格化铜皮数据包")
+    parser.add_argument("--copper", type=Path, help="铜皮核对需改用 epro_to_verifier.py 并提供原始板级输入")
     args = parser.parse_args()
-    if args.copper and not args.verifier:
-        parser.error("--copper 需要与 --verifier 一起使用")
+    if args.copper:
+        parser.error("概念项目缺少原始焊盘证据。请用 epro_to_verifier.py 源板 --verify-json 工况 --copper 铜皮")
 
     try:
         project = json.loads(args.project.read_text(encoding="utf-8"))
@@ -30,8 +30,7 @@ def main():
             return
 
         if args.verifier:
-            copper = json.loads(args.copper.read_text(encoding="utf-8")) if args.copper else None
-            html = render(project, copper, template=args.template or VERIFIER_TEMPLATE)
+            html = render(project, template=args.template or VERIFIER_TEMPLATE)
             suffix = "-verify.html"
         else:
             validate_project(project)

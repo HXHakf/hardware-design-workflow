@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400" width="1200" height="400" role="img" aria-labelledby="name detail">
+  <title id="name">EasyEDA Pro · Hardware Workflow</title>
+  <desc id="detail">U1 pin map from the synthetic demo. Pin 1 VDD, pin 2 GND, pin 3 SDA, pin 4 SCL. The highlighted SDA trace is illustrative.</desc>
+  <rect width="1200" height="400" fill="#082925"/>
+  <!-- Board detail. The four pad assignments follow examples/synthetic.enet. -->
+  <g fill="none" stroke="#16443c" stroke-width="8">
+    <path d="M552 0v40l86 86v170L534 400M584 0v38l76 76v192l-94 94M616 0v36l66 66v100"/>
+    <path d="M628 400l78-78h77l66 66v12M665 400l56-56h48l56 56M882 400v-37l-36-36M929 400v-63l-20-20"/>
+    <path d="M960 0v58l67 67h173M992 0v51l52 52h156M1024 0v42l39 39h137M1056 0v32l27 27h117"/>
+    <path d="M1200 164h-142l-29 29M1200 187h-128l-24 24M1200 364h-128l-40-40h-37l-39 39v37M1200 388h-137l-40-40h-20l-23 23v29"/>
+  </g>
+  <g fill="#082925" stroke="#347363" stroke-width="5">
+    <circle cx="682" cy="202" r="8"/><circle cx="1029" cy="193" r="8"/><circle cx="1048" cy="211" r="8"/>
+    <circle cx="846" cy="327" r="8"/><circle cx="909" cy="317" r="8"/>
+  </g>
+  <g fill="none" stroke="#38866e" stroke-width="13" stroke-linejoin="round">
+    <path d="M790 156h-66l-84-84V0M790 250h-65l-83 83v67M975 156V132l-58-58V0"/>
+  </g>
+  <path d="M974 250h130l48 48h48" fill="none" stroke="#68e5bb" stroke-width="13" stroke-linejoin="round"/>
+  <g stroke="#ffca70" stroke-width="7" fill="#082925">
+    <circle cx="724" cy="156" r="12"/><circle cx="725" cy="250" r="12"/>
+    <circle cx="917" cy="74" r="12"/><circle cx="1104" cy="250" r="15"/>
+  </g>
+  <circle cx="1104" cy="250" r="28" fill="none" stroke="#68e5bb" stroke-width="2"/>
+  <path d="M756 113V98h40m-40 190v20h40m214-195V98h-40m40 190v20h-40" fill="none" stroke="#f3f8ed" stroke-width="3"/>
+  <g fill="#ffca70">
+    <rect x="760" y="132" width="97" height="48" rx="6"/><rect x="760" y="226" width="97" height="48" rx="6"/>
+    <rect x="909" y="132" width="97" height="48" rx="6"/><rect x="909" y="226" width="97" height="48" rx="6"/>
+  </g>
+  <rect x="807" y="105" width="152" height="201" rx="8" fill="#031915"/>
+  <rect x="807" y="101" width="152" height="196" rx="8" fill="#10201f" stroke="#41635b" stroke-width="2"/>
+  <circle cx="826" cy="121" r="6" fill="#f3f8ed"/>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="24" font-weight="600" fill="#f3f8ed">
+    <text x="759" y="84">VDD</text><text x="759" y="340">GND</text>
+    <text x="963" y="84">SCL</text><text x="963" y="340" fill="#68e5bb">SDA</text>
+    <text x="883" y="214" text-anchor="middle" font-size="42">U1</text>
+    <g fill="#082925" text-anchor="middle">
+      <text x="783" y="164">1</text><text x="783" y="258">2</text>
+      <text x="982" y="164">4</text><text x="982" y="258">3</text>
+    </g>
+    <text x="60" y="72" fill="#68e5bb" letter-spacing="2">EasyEDA Pro / Agent Skills</text>
+  </g>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="96" letter-spacing="-2" font-weight="750" fill="#f3f8ed">
+    <text x="54" y="183">Hardware</text>
+    <text x="54" y="278">Workflow</text>
+  </g>
+  <g fill="#ffca70">
+    <circle cx="70" cy="339" r="10"/><circle cx="250" cy="339" r="8"/><circle cx="380" cy="339" r="8"/>
+    <path d="M70 339h18m144 0h36m94 0h36" stroke="#ffca70" stroke-width="3"/>
+  </g>
+  <text font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="23" fill="#f3f8ed" y="347"><tspan x="102">Schematic</tspan><tspan x="294">PCB</tspan><tspan x="412">Gerber</tspan></text>
+</svg>
