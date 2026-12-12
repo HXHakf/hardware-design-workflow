@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 380" width="1200" height="380" role="img" aria-labelledby="title desc">
+  <title id="title">从一句话需求到 PCB 打样</title>
+  <desc id="desc">EasyEDA Pro hardware workflow. Illustrated STM32 and BMP280 concept board, not a manufacturing drawing.</desc>
+  <rect width="1200" height="380" fill="#082925"/>
+  <g fill="none" stroke="#1d5046" stroke-width="3">
+    <path d="M580 0v66l82 82h160M606 0v58l69 69h147M632 0v49l58 58h135M600 380v-66l78-78h144M626 380v-56l67-67h134M652 380v-46l56-56h114"/>
+  </g>
+  <g transform="matrix(.87 -.41 .82 .46 646 187)">
+    <rect y="44" width="365" height="220" x="-42" rx="18" fill="#041c19"/>
+    <rect x="-18" y="19" width="365" height="220" rx="18" fill="#b39354"/>
+    <rect x="-11" y="12" width="365" height="220" rx="18" fill="#176052"/>
+    <rect width="365" height="220" rx="18" fill="#12705c" stroke="#7cdec0" stroke-width="3"/>
+    <g stroke="#44b899" fill="none" stroke-width="5" stroke-linejoin="round">
+      <path d="M55 24h44l32 32v25M55 39h37l26 26v21M55 54h30l20 20v20H57M56 69h13l12 12h21"/>
+      <path d="M55 109h64M55 124h39l19-19h19M55 139h47l19-19h29M55 154h49l25-25h20"/>
+      <path d="M176 80V43l20-20h80M190 80V48l12-12h74M202 80V55l5-5h69"/>
+      <path d="M213 91h20l31-31h40M211 104h27l25-25h40M211 117h34l18-18h41M213 130h46l12-12h32"/>
+      <path d="M147 140v30l-26 26H76M161 140v36l-22 22M176 144v37l18 18h37M191 141v32l12 12h28M205 137v22l11 11h15"/>
+    </g>
+    <circle cx="25" cy="25" r="12" fill="#062b28" stroke="#ffc871" stroke-width="6"/>
+    <circle cx="340" cy="25" r="12" fill="#062b28" stroke="#ffc871" stroke-width="6"/>
+    <circle cx="25" cy="195" r="12" fill="#062b28" stroke="#ffc871" stroke-width="6"/>
+    <circle cx="340" cy="195" r="12" fill="#062b28" stroke="#ffc871" stroke-width="6"/>
+    <circle cx="47" cy="24" r="6" fill="#062b28" stroke="#ffd388" stroke-width="4"/>
+    <circle cx="47" cy="39" r="6" fill="#062b28" stroke="#ffd388" stroke-width="4"/>
+    <circle cx="47" cy="54" r="6" fill="#062b28" stroke="#ffd388" stroke-width="4"/>
+    <circle cx="47" cy="69" r="6" fill="#062b28" stroke="#ffd388" stroke-width="4"/>
+    <circle cx="47" cy="109" r="6" fill="#062b28" stroke="#ffd388" stroke-width="4"/>
+    <circle cx="47" cy="124" r="6" fill="#062b28" stroke="#ffd388" stroke-width="4"/>
+    <circle cx="47" cy="139" r="6" fill="#062b28" stroke="#ffd388" stroke-width="4"/>
+    <circle cx="47" cy="154" r="6" fill="#062b28" stroke="#ffd388" stroke-width="4"/>
+    <circle cx="302" cy="60" r="6" fill="#062b28" stroke="#ffd388" stroke-width="4"/>
+    <circle cx="302" cy="79" r="6" fill="#062b28" stroke="#ffd388" stroke-width="4"/>
+    <circle cx="302" cy="98" r="6" fill="#062b28" stroke="#ffd388" stroke-width="4"/>
+    <circle cx="302" cy="117" r="6" fill="#062b28" stroke="#ffd388" stroke-width="4"/>
+    <circle cx="302" cy="136" r="6" fill="#062b28" stroke="#ffd388" stroke-width="4"/>
+    <g stroke="#ffd388" stroke-width="8" stroke-dasharray="7 5" fill="none">
+      <path d="M117 69v84m98-84v84M123 62h84m-84 98h84" stroke-width="13"/>
+    </g>
+    <rect x="120" y="63" width="90" height="90" fill="#042622" rx="4"/>
+    <rect x="124" y="58" width="90" height="90" fill="#153432" stroke="#60837a" stroke-width="2" rx="4"/>
+    <circle cx="136" cy="70" r="4" fill="#e8f5e8"/>
+    <g fill="#ffc871">
+      <path d="M237 143h12v15h-12zm20 0h12v15h-12zm20 0h12v15h-12zm0 29h12v15h-12zm-20 0h12v15h-12zm-20 0h12v15h-12z"/>
+      <path d="M63 182h18v13H63zm0-24h18v13H63z"/>
+    </g>
+    <rect x="237" y="148" width="58" height="31" rx="3" fill="#113331"/>
+    <rect x="67" y="164" width="16" height="23" fill="#153432"/>
+    <g font-family="monospace" font-weight="bold" fill="#e8f5e8" font-size="18">
+      <text x="141" y="109">STM32</text><text x="237" y="205">BMP280</text><text x="15" y="109" transform="rotate(-90 15 109)">SWD</text>
+    </g>
+  </g>
+  <path d="M57 44h52v34H82L69 90V78H57Z" fill="#ffca70"/>
+  <path d="M68 62h31" fill="none" stroke="#082925" stroke-width="5" stroke-dasharray="5 7"/>
+  <text x="127" y="70" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="23" font-weight="600" fill="#82e7c3">EasyEDA Pro / Hardware Workflow</text>
+  <g font-family="Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-weight="700" font-size="78" letter-spacing="-1.5">
+    <text x="52" y="176" fill="#f6fbf4">从一句话需求</text>
+    <text x="52" y="268" fill="#82e7c3">到 PCB 打样</text>
+  </g>
+  <text x="57" y="332" font-family="Arial,'PingFang SC','Microsoft YaHei',sans-serif" font-size="25" fill="#d5e8df">器件选型  /  原理图  /  布局布线  /  制造预检</text>
+</svg>
