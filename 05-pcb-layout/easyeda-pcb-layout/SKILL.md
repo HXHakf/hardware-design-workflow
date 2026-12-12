@@ -11,6 +11,8 @@ description: 用嘉立创桌面官方 CLI 采集 PCB 和写回已授权的摆位
 
 按[改版、图板对账和铜皮核对](references/revision-checks.md)选择对应步骤。原理图交接使用当前 `.enet`，在下文 `preview.py` 和 `writeback.py plan / apply / verify` 命令中都加 `--netlist "$RUN/design.enet"`。预览会核对逐脚网络并把网表摘要绑定到候选。有历史网表时先比对变更。单独处理 PCB 时保留原入口，注明原理图核对范围。
 
+沿用 04 生成候选的脚本目录。遇到入口缺少 `--netlist` 时先核对安装版本，修复后重新预览，保留原候选供对照。
+
 ## 从 PCB 打开可视化
 
 1. 用 `LCEDA-Pro doctor` 和 `LCEDA-Pro session list` 找到目标会话，再在会话内核对运行模式、工程、PCB 和云分支。向已有板导入原理图变更时，先核对变更清单和原理图版本。布局 Skill 从一块已有封装、焊盘和板框的 PCB 接手。

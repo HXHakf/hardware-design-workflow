@@ -1,6 +1,6 @@
 ---
 name: easyeda-pcb-preview
-description: 从嘉立创 EDA 专业版的 PCB 生成离线 2D／3D 布局预览，试排器件、检查飞线与丝印并导出候选。用同版 PCB 和已核对的工况估算供电回流、近场 EMI 风险和温升。
+description: 从嘉立创 EDA 专业版的 PCB 生成离线 2D／3D 布局预览，试排器件、调整去耦电容位置、检查飞线与丝印并导出候选。用同版 PCB 和已核对的工况估算供电回流、近场 EMI 风险和温升。
 ---
 
 # 04 PCB 布局 HTML 预览
@@ -8,6 +8,8 @@ description: 从嘉立创 EDA 专业版的 PCB 生成离线 2D／3D 布局预览
 从已有板框、封装和焊盘的 PCB 接手。接收原理图交付的网表、BOM、位号和机械约束，核对目标 PCB 已导入对应版本。用户已有 PCB 或原生快照时，以该板为输入。缺少 PCB 时先说明需准备的板框和封装，准备或导入工程变更按该工程的授权执行。
 
 从原理图交接时，以下 `preview.py` 命令加 `--netlist "$RUN/design.enet"`，保留 `preview/parity.json`。有差异时先看 `schematic_parity.py` 的逐脚结果。仅有 PCB 时可直接试排，标记网表未核对。详见[改版与核对](../../05-pcb-layout/easyeda-pcb-layout/references/revision-checks.md)。
+
+局部调整去耦电容时，用实际位号和焊盘号核对供电脚、回流路径与已有铜线，按项目依据设置 `satellites` 距离约束。保留本次使用的布局技能目录，交给 05 的同一套脚本处理候选。
 
 ## 建板前的概念试排
 

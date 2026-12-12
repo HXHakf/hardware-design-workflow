@@ -40,6 +40,10 @@ The schematic shows the pressure sensor circuit. The layout preview uses a separ
 | :---: | :---: |
 | [<img src="03-schematic/easyeda-schematic-orchestrator/docs/images/stm32-bmp280-native.png" width="720" alt="Exported schematic with the MCU, sensor, power and debug connections">](03-schematic/easyeda-schematic-orchestrator/docs/images/stm32-bmp280-native.png) | [<img src="04-pcb-html-preview/easyeda-pcb-preview/assets/readme/pcb-preview.webp" width="1100" alt="A separate demo showing a board outline, a mounting hole and component placement in 3D">](04-pcb-html-preview/easyeda-pcb-preview/assets/readme/pcb-preview.webp) |
 
+### Check the PCB tools
+
+Run `python3 tools/check_pcb_entry.py` from the repository root to check the bundled scripts. To test the copy your assistant uses, run `python3 tools/check_pcb_entry.py --skill "/path/to/easyeda-pcb-layout"`. The offline check matches 14 pin assignments on a synthetic board, confirms zero moves for the original placement and checks that planning rejects missing or changed netlists. It never opens an EDA session.
+
 ## Installation
 
 [Download and extract the repository](https://github.com/HXHakf/hardware-design-workflow/archive/refs/heads/main.zip) or clone it using the [offline demo](#try-the-pcb-preview-offline) commands. Follow [AGENTS.md](AGENTS.md) to find the five stages. Register each complete skill directory containing `SKILL.md` with your host. Codex can use `~/.agents/skills/`. Enable requirements, part selection and preview as needed. Preview uses the scripts and assets from stage 05. See the [LCSC research guide](02-part-selection/schematic-part-selection/references/lcsc-research.md) for online selection.

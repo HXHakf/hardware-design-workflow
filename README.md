@@ -40,6 +40,10 @@
 | :---: | :---: |
 | [<img src="03-schematic/easyeda-schematic-orchestrator/docs/images/stm32-bmp280-native.png" width="720" alt="嘉立创导出的 STM32 主控、BMP280 传感器、电源和调试接口图纸">](03-schematic/easyeda-schematic-orchestrator/docs/images/stm32-bmp280-native.png) | [<img src="04-pcb-html-preview/easyeda-pcb-preview/assets/readme/pcb-preview.webp" width="1100" alt="另一个示例的三维布局，可查看板框、安装孔和器件摆位">](04-pcb-html-preview/easyeda-pcb-preview/assets/readme/pcb-preview.webp) |
 
+### 核对 PCB 工具版本
+
+安装或更新后，在仓库根目录运行 `python3 tools/check_pcb_entry.py` 检查仓库脚本。要核对助手实际调用的安装目录，运行 `python3 tools/check_pcb_entry.py --skill "/实际路径/easyeda-pcb-layout"`。脚本用合成板核对 14 个引脚，确认原摆位无需移动，并检查缺少网表或网表摘要改变时写回计划会被拒绝。全程离线，不打开工程。
+
 ## 安装与使用
 
 先[下载仓库](https://github.com/HXHakf/hardware-design-workflow/archive/refs/heads/main.zip)并解压，或使用[离线体验](#离线体验)中的 Git 命令克隆。按 [AGENTS.md](AGENTS.md) 找到五个阶段，在本地宿主中注册各阶段含 `SKILL.md` 的完整目录。Codex 可使用 `~/.agents/skills/`。需求、选型和预览可按需启用，预览依赖阶段 05 的脚本与资源。联网选型见[立创商城取证指南](02-part-selection/schematic-part-selection/references/lcsc-research.md)。
