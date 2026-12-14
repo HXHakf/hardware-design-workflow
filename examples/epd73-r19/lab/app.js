@@ -88,9 +88,9 @@ $('spin').onclick=()=>setSpin(!spin);
 $('plus').onclick=()=>zoomBy(1.25);
 $('minus').onclick=()=>zoomBy(.8);
 $('reset').onclick=stage.ondblclick=()=>preset('iso');
-stage.addEventListener('wheel',e=>{e.preventDefault();zoomBy(Math.exp(-e.deltaY*.0018))},{passive:false});
+stage.addEventListener('wheel',e=>{if(!board)return;e.preventDefault();zoomBy(Math.exp(-e.deltaY*.0018))},{passive:false});
 let drag;
-stage.onpointerdown=e=>{stop();stage.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY]};
+stage.onpointerdown=e=>{if(!board)return;stop();stage.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY]};
 stage.onpointermove=e=>{
   if(!drag)return;
   const dx=e.clientX-drag[0],dy=e.clientY-drag[1];
@@ -119,6 +119,11 @@ try{
   $('fallback').hidden=false;
 
   document.querySelector('.tools').style.display=document.querySelector('.foot').style.display='none';
-  $('fallback').onclick=()=>location.href='explore.html';
+  stage.style.touchAction='auto';
+  stage.ondblclick=null;
+  const link=document.createElement('a');
+  link.href='explore.html';
+  link.appendChild($('fallback'));
+  stage.appendChild(link);
   draw();
 }
