@@ -1,8 +1,15 @@
 <p align="center">
-  <strong>简体中文</strong> · <a href="README.en.md">English</a> · <a href="#快速开始">快速开始</a> · <a href="#从需求到双层板">五阶段实战</a> · <a href="#安装与使用">安装</a>
+  <img src="examples/epd73-r19/lab/mark.svg" width="28" alt="BoardTrace"> &nbsp; <strong>BoardTrace · 板迹</strong> &nbsp; / &nbsp; EasyEDA Pro &nbsp; · &nbsp; <strong>简体中文</strong> · <a href="README.en.md">English</a>
 </p>
 
-[![从一句话需求到 PCB 打样 · EPD7.3 R19 顶层实际走线与焊盘](examples/epd73-r19/images/r19-zh.webp)](examples/epd73-r19/README.md)
+[![从一句话需求到 PCB 打样 · 17 秒 R19 工程回放](examples/epd73-r19/media/brief-zh.gif)](https://hxhakf.github.io/hardware-design-workflow/?lang=zh)
+
+<p align="center">
+  <strong><a href="https://hxhakf.github.io/hardware-design-workflow/?lang=zh">在线旋转 PCB ↗</a></strong> &nbsp;·&nbsp;
+  <a href="https://hxhakf.github.io/hardware-design-workflow/media/r19.mp4">▶ 68 秒演示片</a> &nbsp;·&nbsp;
+  <a href="#仿真实验室">仿真实验室</a> &nbsp;·&nbsp;
+  <a href="#安装与使用">安装</a>
+</p>
 
 **用 AI 助手和嘉立创 EDA 专业版，把一句产品需求做成可编辑的原理图、PCB 和打样资料。** 可以从零开始，也可以从已有的 BOM、原理图或 PCB 继续。
 
@@ -12,7 +19,7 @@
 
 ## 快速开始
 
-1. **看实际工程**　[浏览 R19 案例](#从需求到双层板)，或[下载仓库](https://github.com/HXHakf/hardware-design-workflow/archive/refs/heads/main.zip)，解压后用浏览器打开 `examples/epd73-r19/explore.html`。切换 Web 和 TF，比较两面的供电走线，点图放大。无需登录或安装 EDA。
+1. **不用安装，先玩一块板。** [打开板迹](https://hxhakf.github.io/hardware-design-workflow/?lang=zh)，选 Web 或 TF，然后点「分层」。拖动观察两层走线，再切换到时钟或 USB，查看长度、过孔和线宽。也可看[静态全图](examples/epd73-r19/images/r19-zh.webp)或下载仓库后打开 `examples/epd73-r19/explore.html`。
 2. **跑一次检查**　在仓库根目录执行 `python3 tools/check_pcb_entry.py`（Python 3.10+）。看到 `PASS` 表示工具能核对合成样板的 14 个脚号，并拦截缺失或变更的网表。[生成可拖动的布局预览](#离线体验)
 3. **做自己的板**　[安装所需技能](#安装与使用)，在支持 Agent Skills 的助手里打开仓库，发出上面的需求，换成你的产品、供电条件和交付目标。[整板与局部任务入口](AGENTS.md)
 
@@ -172,6 +179,26 @@ python3 "$pcb/scripts/epro_to_verifier.py" \
 
 ## 05 布线与制造
 
+[![R19 按网名逐步显示已有走线，再分层对比 Web 和 TF](examples/epd73-r19/media/routing.gif)](https://hxhakf.github.io/hardware-design-workflow/?lang=zh)
+
+**布线回放**　按网络分组显示 R19 已有直线段，顺序仅用于展示。打开[交互页](https://hxhakf.github.io/hardware-design-workflow/?lang=zh)选择「时钟」，比较两条网络的几何数据。
+
+| 网络 | 直线段合计 | 线宽 | 过孔 |
+| --- | ---: | ---: | ---: |
+| EPD_SCLK | 30.753 mm | 10 mil | 2 |
+| SD_SCLK | 31.649 mm | 10 mil | 2 |
+
+<details>
+<summary>复跑自己的布线统计</summary>
+
+从仓库根目录传入双层板快照。命令统计指定网络的顶底层直线长度、分段、线宽和过孔数。长度不计焊盘和孔壁，不能代替时序、阻抗和 DRC 检查。带圆弧或缺失图元记录的快照会被拒绝。
+
+```sh
+python3 tools/route_metrics.py "$RUN/board.json" EPD_SCLK SD_SCLK
+```
+
+</details>
+
 **写回前核对目标板和授权范围。** 逐段规划走线，写入后保存重开，复查位号、角度、安装面、焊盘和已有铜线。下图左边是顶面，右边是翻板后的底面，省略铺铜、丝印和部分钻孔细节。
 
 [![PCB1 正反面，1,259 段直线和 232 个过孔](examples/epd73-r19/images/layers.webp)](examples/epd73-r19/images/layers.webp)
@@ -219,6 +246,24 @@ python3 "$pcb/scripts/epro_to_verifier.py" \
 - **裸板**　从同一版 PCB 导出 Gerber 和钻孔文件，打开[制造审阅页](05-pcb-layout/easyeda-pcb-layout/SKILL.md#打样前核对制造文件)检查板框、铜层、阻焊和丝印。
 - **SMT 贴片**　按版本核对 BOM、不贴装清单、器件方向和贴片坐标。整板写入依赖可写的桌面会话，局部走线按授权逐段完成并保存重开复核。
 - **下单和到板**　由你确认板厂 DFM、工艺和数量，再下单付款。样板到手后分别测试电源、USB 下载、读图和刷屏。
+
+## 仿真实验室
+
+**以下录屏使用独立的 BLE 传感器样板。** 前两张演示拾取主控时，外围器件如何跟随移动。物理场示例使用四层叠层和默认工况，供比较方案，不能据此判断 R19 的温升、EMC 或实测回流。
+
+| 2D · 跟随摆放 | 3D · 器件环绕 |
+| :---: | :---: |
+| [![2D · 跟随摆放](examples/epd73-r19/media/planner-2d.gif)](https://hxhakf.github.io/hardware-design-workflow/engine/layout-planner.html) | [![3D · 器件环绕](examples/epd73-r19/media/planner-3d.gif)](https://hxhakf.github.io/hardware-design-workflow/engine/layout-planner.html) |
+
+| 供电与回流 | 近场 EMI 受扰地图 |
+| :---: | :---: |
+| [![供电与回流](examples/epd73-r19/media/current.gif)](https://hxhakf.github.io/hardware-design-workflow/engine/layout-verifier.html) | [![近场 EMI 受扰地图](examples/epd73-r19/media/emi.gif)](https://hxhakf.github.io/hardware-design-workflow/engine/layout-verifier.html) |
+
+| 平面谐振模态 | 自然对流与风冷 |
+| :---: | :---: |
+| [![平面谐振模态](examples/epd73-r19/media/resonance.gif)](https://hxhakf.github.io/hardware-design-workflow/engine/layout-verifier.html) | [![自然对流与风冷](examples/epd73-r19/media/thermal.gif)](https://hxhakf.github.io/hardware-design-workflow/engine/layout-verifier.html) |
+
+[试排器件](https://hxhakf.github.io/hardware-design-workflow/engine/layout-planner.html) · [打开物理场验证器](https://hxhakf.github.io/hardware-design-workflow/engine/layout-verifier.html) · [开物与 Three.js 来源](05-pcb-layout/easyeda-pcb-layout/assets/UPSTREAM.md)
 
 ## 安装与使用
 
@@ -292,6 +337,8 @@ python3 "$pcb/scripts/preview.py" \
 - **铜皮与回流**　[核对源板、铜层和负载](05-pcb-layout/easyeda-pcb-layout/references/revision-checks.md#铜皮与工况)后再叠加分析。缺少可信铜层时，可用[无铜皮估算](#04-布局)比较早期方案。
 
 [设计参考与取舍](docs/hardware-workflow-review.md) · [离线测试方法](docs/hardware-workflow-review.md#离线复跑) · [官方 CLI 现场验证记录](docs/official-cli-verification.md)
+
+如果你用这套工作流做出了板子，欢迎在 [Issues](https://github.com/HXHakf/hardware-design-workflow/issues) 分享可公开的设计取舍。觉得有用，欢迎 Star。
 
 ## 来源与许可
 

@@ -6,6 +6,8 @@
 
 这是一份按设计结果整理的需求。以下图纸和读数来自嘉立创 EDA 专业版工程 **EPD7.3-通用版-revision19-电源与关键线**，2026 年 12 月 14 日重新导出。
 
+[在线旋转与分层](https://hxhakf.github.io/hardware-design-workflow/?lang=zh) · [中英字幕演示片](https://hxhakf.github.io/hardware-design-workflow/media/r19.mp4) · [离线图册](explore.html)
+
 ## 两种装配方案
 
 先看 J6 电池接口。两版用同一对引脚接入电池，充电和稳压的选择在后面。P3 标出充电器的装配条件，P4 说明两条稳压支路怎样接入常供电网络。
@@ -86,3 +88,14 @@ ESP32-S3-WROOM-1-N8R2 的 USB、屏幕和读卡信号从 U1 引出。先找 6 �
 [在自己的板上复跑制造预检](../../05-pcb-layout/easyeda-pcb-layout/SKILL.md#打样前核对制造文件) · [回到工作流](../../README.md)
 
 公开案例只提供展示图和核对摘要。未发布源工程或生产文件，未在本次展示中下单或验证实板。
+
+### 在本地运行板迹
+
+在仓库根目录用 Python 3.10+ 执行下面两行命令，输出目录须为新目录。浏览器打开 `http://127.0.0.1:8175/?lang=zh`，按 Ctrl+C 停止服务。
+
+```sh
+python3 tools/build_showcase.py ../boardtrace-preview
+python3 -m http.server 8175 --bind 127.0.0.1 --directory ../boardtrace-preview
+```
+
+无需连接 EDA。构建工具只复制演示所需的静态文件。用自己的双层板快照运行 `python3 tools/route_metrics.py board.json EPD_SCLK SD_SCLK` 时，请换成板上实际的网络名。统计要求走线和过孔记录完整，并能确认没有圆弧走线。

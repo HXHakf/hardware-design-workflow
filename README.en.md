@@ -1,8 +1,15 @@
 <p align="center">
-  <a href="README.md">简体中文</a> · <strong>English</strong> · <a href="#quick-start">Quick start</a> · <a href="#from-brief-to-board">Walkthrough</a> · <a href="#installation">Install</a>
+  <img src="examples/epd73-r19/lab/mark.svg" width="28" alt="BoardTrace"> &nbsp; <strong>BoardTrace · 板迹</strong> &nbsp; / &nbsp; EasyEDA Pro &nbsp; · &nbsp; <a href="README.md">简体中文</a> · <strong>English</strong>
 </p>
 
-[![From one brief to a PCB prototype · actual top-side routing of EPD7.3 R19](examples/epd73-r19/images/r19-en.webp)](examples/epd73-r19/README.en.md)
+[![From brief to prototype · R19 in 17 seconds](examples/epd73-r19/media/brief-en.gif)](https://hxhakf.github.io/hardware-design-workflow/?lang=en)
+
+<p align="center">
+  <strong><a href="https://hxhakf.github.io/hardware-design-workflow/?lang=en">Try the 3D board ↗</a></strong> &nbsp;·&nbsp;
+  <a href="https://hxhakf.github.io/hardware-design-workflow/media/r19.mp4">▶ 68-second film</a> &nbsp;·&nbsp;
+  <a href="#simulation-lab">Simulation lab</a> &nbsp;·&nbsp;
+  <a href="#installation">Install</a>
+</p>
 
 **Turn a one-sentence brief into an editable schematic, PCB and fabrication files with AI agents and EasyEDA Pro.** Start from scratch or bring a BOM, schematic or existing board.
 
@@ -12,7 +19,7 @@ This brief summarizes **EPD7.3 revision 19**, a board designed with this workflo
 
 ## Quick start
 
-1. **Explore the real design.** [Read the R19 case study](#from-brief-to-board) or [download the repository](https://github.com/HXHakf/hardware-design-workflow/archive/refs/heads/main.zip), unzip it and open `examples/epd73-r19/explore.html` in a browser. Compare Web and TF power routing on both layers. Click to zoom. No EDA installation or login required.
+1. **Start in your browser.** [Open BoardTrace](https://hxhakf.github.io/hardware-design-workflow/?lang=en), select Web or TF and choose Explode. Drag the board to compare layers. Switch to clocks or USB for track lengths, via counts and widths. See the [static overview](examples/epd73-r19/images/r19-en.webp) or open `examples/epd73-r19/explore.html` in a downloaded copy.
 2. **Run a check.** Run `python3 tools/check_pcb_entry.py` from the repository root with Python 3.10+. A `PASS` means the tools matched 14 pins on a synthetic fixture and rejected missing or changed netlists. [Try the interactive placement demo](#try-the-pcb-preview-offline).
 3. **Start your own board.** [Install the skills](#installation), open the checkout in an assistant supporting Agent Skills and adapt the brief to your product, power source and deliverables. [Entry points](AGENTS.md)
 
@@ -172,6 +179,26 @@ python3 "$pcb/scripts/epro_to_verifier.py" \
 
 ## 05 Routing and fabrication
 
+[![R19 track replay and layer separation](examples/epd73-r19/media/routing.gif)](https://hxhakf.github.io/hardware-design-workflow/?lang=en)
+
+**Route replay** · Existing segments are grouped by net for illustration. In the [interactive view](https://hxhakf.github.io/hardware-design-workflow/?lang=en), choose Clocks to compare the two paths.
+
+| Net | Straight length | Width | Vias |
+| --- | ---: | ---: | ---: |
+| EPD_SCLK | 30.753 mm | 10 mil | 2 |
+| SD_SCLK | 31.649 mm | 10 mil | 2 |
+
+<details>
+<summary>Measure your own routes</summary>
+
+From the repository root, pass a two-layer board snapshot. The tool reports per-layer straight lengths, segments, widths and via counts. Lengths exclude pads and via barrels. Validate timing, impedance and DRC separately. Snapshots with arcs or missing routing evidence are rejected.
+
+```sh
+python3 tools/route_metrics.py "$RUN/board.json" EPD_SCLK SD_SCLK
+```
+
+</details>
+
 **Confirm the target board and edit scope.** Plan routes by segment. After writeback, save and reopen to verify references, rotations, sides, pads and existing copper. Top is on the left and the flipped bottom is on the right. Pours, silkscreen and some drill details are omitted.
 
 [![PCB1 with 1,259 straight segments and 232 vias](examples/epd73-r19/images/layers.webp)](examples/epd73-r19/images/layers.webp)
@@ -219,6 +246,24 @@ The writeback plan binds the candidate to the source board and any supplied netl
 - **Bare board** — Export Gerbers and drills from one revision. Check outline, copper, mask and silkscreen in the [fabrication viewer](05-pcb-layout/easyeda-pcb-layout/SKILL.md#打样前核对制造文件).
 - **SMT assembly** — Verify each build's BOM, exclusions, orientations and placement data. Edits require a writable desktop session. Route approved segments, save and reopen for verification.
 - **Ordering and bring-up** — Confirm the manufacturer's DFM results, process and quantity before placing and paying for your order. Test power, USB programming, image loading and refresh on each build.
+
+## Simulation lab
+
+**These recordings use a separate BLE sensor example.** Pick up the controller to see nearby parts follow it. The field examples use a four-layer model with default loads. They illustrate trade-offs and do not measure R19 temperature, EMC or return paths.
+
+| 2D placement | 3D placement |
+| :---: | :---: |
+| [![2D placement](examples/epd73-r19/media/planner-2d.gif)](https://hxhakf.github.io/hardware-design-workflow/engine/layout-planner.html) | [![3D placement](examples/epd73-r19/media/planner-3d.gif)](https://hxhakf.github.io/hardware-design-workflow/engine/layout-planner.html) |
+
+| Supply and return | Near-field EMI |
+| :---: | :---: |
+| [![Supply and return](examples/epd73-r19/media/current.gif)](https://hxhakf.github.io/hardware-design-workflow/engine/layout-verifier.html) | [![Near-field EMI](examples/epd73-r19/media/emi.gif)](https://hxhakf.github.io/hardware-design-workflow/engine/layout-verifier.html) |
+
+| Plane resonance | Cooling comparison |
+| :---: | :---: |
+| [![Plane resonance](examples/epd73-r19/media/resonance.gif)](https://hxhakf.github.io/hardware-design-workflow/engine/layout-verifier.html) | [![Cooling comparison](examples/epd73-r19/media/thermal.gif)](https://hxhakf.github.io/hardware-design-workflow/engine/layout-verifier.html) |
+
+[Try placement](https://hxhakf.github.io/hardware-design-workflow/engine/layout-planner.html) · [Open the field viewer](https://hxhakf.github.io/hardware-design-workflow/engine/layout-verifier.html) · [Credits and licenses](05-pcb-layout/easyeda-pcb-layout/assets/UPSTREAM.md)
 
 ## Installation
 
@@ -292,6 +337,8 @@ The test reports `OK` when the checker catches both mismatches. Run [schematic_p
 - **Copper and return paths.** [Check the board, copper and load inputs](05-pcb-layout/easyeda-pcb-layout/references/revision-checks.md#铜皮与工况) before overlaying data. Without verified copper, use the [early estimates](#04-placement) for comparisons.
 
 [Design references and offline tests (Chinese)](docs/hardware-workflow-review.md) · [Desktop CLI verification](docs/official-cli-verification.md)
+
+Built a board with this workflow? Share a design decision you can publish in [Issues](https://github.com/HXHakf/hardware-design-workflow/issues). If it helped, a star is welcome.
 
 ## Source and license
 

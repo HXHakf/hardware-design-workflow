@@ -6,6 +6,8 @@
 
 This reconstructed brief follows the EasyEDA Pro project **EPD7.3-通用版-revision19-电源与关键线**. All drawings and measurements were exported again on December 14, 2026.
 
+[Open the 3D viewer](https://hxhakf.github.io/hardware-design-workflow/?lang=en) · [Bilingual film](https://hxhakf.github.io/hardware-design-workflow/media/r19.mp4) · [Offline gallery](explore.html)
+
 ## Build options
 
 Start at battery connector J6. Both versions share the pins, then diverge at the charging and regulation stages. P3 identifies the optional charger. P4 shows where the two paths meet.
@@ -86,3 +88,14 @@ Between U1 and the card socket, SD_SCLK has seven top and two bottom segments wi
 [Run preflight on your own board](../../05-pcb-layout/easyeda-pcb-layout/SKILL.md#打样前核对制造文件) · [Back to workflow](../../README.en.md)
 
 Only illustrations and findings are public. No project source or production package is distributed. Ordering and physical tests are outside this demonstration.
+
+### Run BoardTrace locally
+
+From the repository root, run these commands with Python 3.10+ and a new output directory. Open `http://127.0.0.1:8175/?lang=en` in a browser. Press Ctrl+C to stop the server.
+
+```sh
+python3 tools/build_showcase.py ../boardtrace-preview
+python3 -m http.server 8175 --bind 127.0.0.1 --directory ../boardtrace-preview
+```
+
+The build copies only static demo files. No EDA connection is needed. To measure your own two-layer snapshot, run `python3 tools/route_metrics.py board.json EPD_SCLK SD_SCLK` with your own net names. The tool requires complete track and via records and verified absence of arc tracks.
