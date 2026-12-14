@@ -1,16 +1,37 @@
-# PCB writeback and fabrication checks
+# 05 Routing and fabrication · EPD7.3 R19
 
-[简体中文](README.md) · English
+[Workflow · 05 Routing and fabrication](../../README.en.md#05-routing-and-fabrication) · [简体中文](README.md) · [Skill](SKILL.md)
 
-Turn the selected placement candidate into a writeback plan for the matching PCB revision. Check the target board and authorization before writing. Save, reopen, and read the board again to verify positions, rotations, mounting sides, and pads.
+**Confirm the target board and edit scope.** Plan routes by segment. After writeback, save and reopen to verify references, rotations, sides, pads and existing copper. Top is on the left and the flipped bottom is on the right. Pours, silkscreen and some drill details are omitted.
 
-![PCB writeback sequence from binding the candidate to reopening the board and verifying the result](assets/readme/pcb-writeback.svg)
+[![PCB1 with 1,259 straight segments and 232 vias](../../examples/epd73-r19/images/layers.webp)](../../examples/epd73-r19/images/layers.webp)
+
+| Web · R130 | TF · R132 |
+| :---: | :---: |
+| [![Web · R130](../../examples/epd73-r19/images/net-web.webp)](../../examples/epd73-r19/images/net-web.webp) | [![TF · R132](../../examples/epd73-r19/images/net-tf.webp)](../../examples/epd73-r19/images/net-tf.webp) |
+
+**Both builds retain USB programming.** From J3, D+ runs through R83 to U1 pin 14 and D− through R82 to pin 13. Both builds keep U6.
+
+[![USB data pair with D+ in gold and D− in green](../../examples/epd73-r19/images/net-usb.webp)](../../examples/epd73-r19/images/net-usb.webp)
+
+### Why fabrication is still on hold after a clean DRC
+
+[![R19 fabrication review with top silkscreen pending](../../examples/epd73-r19/images/preflight.png)](../../examples/epd73-r19/images/preflight.png)
+
+| Check | Observed result |
+| --- | --- |
+| [Pin assignments](references/revision-checks.md) | 410 pads grouped into 399 designator and pin pairs. All matched the native netlist. Both inputs had 27 blank net names in common. Confirm intent. |
+| Native DRC | Zero findings. |
+| Gerbers and drills | All 1,259 straight segments matched. Three drill programs reported notices about G90 placement. |
+| Placement | 133 records. The P1 socket center has a −0.05 mm X offset from its reference. Verify the assembly origin. |
+| **Silkscreen pending** | The checker could not reliably match strokes to 14 top-side labels including BAT, EPD and polarity marks. This blocks acceptance. Inspect readability and spacing on the source layer. |
+| **Assembly lists pending** | Only Basis was available. Its BOM contains 55 groups and 133 designators across both power branches. Review each build's BOM, exclusions and pick-and-place file separately. |
+
+**Two checks remain.** Review all 14 top silkscreen labels including BAT, EPD and polarity marks, then reconcile the Web and TF population lists against Basis. These results come from the December 14, 2026 design review. No order or physical test was part of this case study.
 
 ## Example of a detected pad offset
 
 The synthetic case converts J1's candidate center into a device anchor in EasyEDA coordinates. The plan sets the anchor to X 52 mil, Y 230 mil, and a rotation of 180°. The matching simulated readback passes checks on five components and 14 pads. Moving J1 pad 1 by 1 mil along X makes the same check report the exact mismatch.
-
-![Offline readback check rejecting J1 pad 1 at X −15 mil when the expected position is −16 mil](assets/readme/pad-readback.svg)
 
 Run the geometry regression from this skill directory. The test checks simulated readback offline.
 

@@ -1,24 +1,21 @@
-# Independent schematic review
+# Design review · EPD7.3 R19
 
-[简体中文](README.md) · English
+[Workflow · Design review](../../../../README.en.md#design-review) · [简体中文](README.md) · [Skill](SKILL.md)
 
-Check physical pins, logical nets, drawing geometry, and text against the schematic, expected connections, and measured geometry from the same revision. This skill works alongside schematic design and reports what passed, where problems were found, and which checks lacked evidence.
+**Cross-check the two clock nets.** On sheet P1, U1 uses pin 6 for the display clock and pin 8 for the card clock. Find the endpoints on sheet P2. In P1.5 below, P1 is the TF socket designator.
 
-![Review example tracing STM32 PB6 to the BMP280 SCL pin and checking pins, nets, and drawing readability](assets/readme/schematic-review.svg)
+| Net | Pins | Segments (T/B) | Vias |
+| --- | --- | --- | --- |
+| EPD_SCLK | U1.6, J9.5, R23.1 | 7 / 7 | 2 |
+| SD_SCLK | U1.8, P1.5 | 7 / 2 | 2 |
 
-## Example review results
+[![Gold display clock and green TF clock](../../../../examples/epd73-r19/images/net-clock.webp)](../../../../examples/epd73-r19/images/net-clock.webp)
 
-The repository's synthetic LED example uses a two-pin connector, a series resistor, and an LED to build three comparison cases. The valid circuit passes. A disconnected wire and an unauthorized physical connection across functional blocks trigger separate rules.
+**Review record** · Check physical pin numbers, net labels, crossings, junctions and text on the same revision. The 410 pads map to 399 designator and pin pairs. All net assignments matched, including 27 pairs with blank names on both sides. Confirm intent and verify timing and signal integrity separately.
 
-![Verified synthetic audit results showing a pass for the valid drawing and rejections for open-net and module-physical-crossing](assets/readme/audit-output.svg)
+## Review method
 
-| What is checked | What the report shows |
-| --- | --- |
-| Pins and nets | Expected connections, actual connectivity, explicit no-connect pins, and open circuits |
-| Geometry and block boundaries | Crossings, awkward routing, frame overlaps, or unauthorized physical connections between blocks |
-| Review of the native drawing | Text and label orientation, reading order, legibility, and gaps in coverage |
-
-A later review of the historical NMOS drawing found that its right-hand block frame crossed three lines of text. The connection checks and the later drawing review are recorded separately. [Native drawing and review notes (Chinese)](../../docs/images/README.md#nmos-低侧开关)
+Use the synthetic LED circuit to compare a valid net, a broken connection and a link across module boundaries. Inspect `scene-report.json`, `broken-report.json` and `bridged-readability-report.json`.
 
 ## Run the audit offline
 
@@ -31,3 +28,5 @@ python3 scripts/led_demo.py --out runs/led-audit-demo
 The synthetic example produces `scene-report.json`, `broken-report.json`, and `bridged-readability-report.json`. For your own project, compare those checks against exports and the native drawing from the same revision.
 
 [Skill instructions (Chinese)](SKILL.md) · [Drawing readability rules (Chinese)](references/readability-gate.md) · [Schematic design](../../README.en.md)
+
+[Next · 04 Placement](../../../../04-pcb-html-preview/easyeda-pcb-preview/README.en.md)

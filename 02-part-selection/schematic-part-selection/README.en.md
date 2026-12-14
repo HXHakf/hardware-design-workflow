@@ -1,29 +1,26 @@
-# Component selection
+# 02 Parts · EPD7.3 R19
 
-[简体中文](README.md) · English
+[Workflow · 02 Parts](../../README.en.md#02-parts) · [简体中文](README.md) · [Skill](SKILL.md)
 
-Screen candidates against the actual operating conditions in the requirements. For each candidate, record the function it serves, its complete orderable part number, the manufacturer documentation, the package, and the purchasing SKU.
+**Both builds need 3.3 V.** U7 handles buck-boost conversion for Web. U11 steps down the TF input. One zero-ohm link selects the output that feeds the always-on rail.
 
-![MCU and pressure sensor candidates with fields for the datasheet, package, and purchasing SKU](assets/readme/part-selection.svg)
+| Ref | BOM part and package | LCSC |
+| --- | --- | --- |
+| U7 | TPS631000DRLR<br>SOT-583-8 | C5219190 |
+| U11 | TPS562242DRLR<br>SOT-5X3-6 | C19272253 |
+| U10 | TP4056-42-ESOP8<br>ESOP-8 | C16581 |
+| R130, R132 | 0603WAF0000T5E<br>0603 | C21189 |
 
-## Example selection record
+These records come from the R19 base BOM. For reuse, verify input range, load, thermal limits and support parts against manufacturer data. Check stock, lead time and price for the same SKU.
 
-This 3.3 V regulator illustrates the record format. Torex's selection table lists the output voltage and package of `XC6220B331MR-G`. LCSC's Chinese storefront lists the same complete part number under `C86534`. Whether it fits a design depends on the input voltage, load, temperature rise, and supporting components. [Torex specifications](https://product.torexsemi.com/en/series/xc6220) · [LCSC C86534](https://item.szlcsc.com/87711.html)
+[![R19 regulator outputs meet at the 3V3_AON rail](../../examples/epd73-r19/images/power.webp)](../../examples/epd73-r19/images/power.webp)
 
-![Regulator example XC6220B331MR-G with a rated 3.3 V output, a SOT-25 package, and LCSC SKU C86534](assets/readme/candidate-evidence.svg)
+**Assembly decision** · Fit R130 for Web or R132 for TF. Fitting both ties the two regulator outputs together.
 
-| Decision | Evidence to retain |
-| --- | --- |
-| Electrical fit | Ratings and operating conditions, with the datasheet table or page |
-| Package fit | Complete part number suffix, package, and applicable assembly requirements |
-| Availability | Quantity tier, stock, lead time, shipping cost, and the time checked for the same SKU on the Chinese storefront |
+## Getting started
 
-The candidate card identifies the part. Check current pricing, availability, and lead time for the exact SKU when preparing an order, and flag fields that still need verification.
+Record datasheet pages, package suffixes, symbols, supplier IDs and quantity breaks. Mark each choice as selected or pending before drawing.
 
-## Get started
+[LCSC research](references/lcsc-research.md)
 
-> Use these requirements to evaluate 3.3 V regulators for the input voltage range and peak load. For each candidate, list the manufacturer evidence, package, LCSC part number, and remaining questions.
-
-Group the handoff by circuit function and record the selected part numbers and their decision status. The schematic stage then binds each selection to the actual device, symbol, and footprint used in the drawing.
-
-[Skill instructions (Chinese)](SKILL.md) · [LCSC research guide (Chinese)](references/lcsc-research.md) · [Next: schematic design](../../03-schematic/easyeda-schematic-orchestrator/README.en.md)
+[Next · 03 Schematic](../../03-schematic/easyeda-schematic-orchestrator/README.en.md)

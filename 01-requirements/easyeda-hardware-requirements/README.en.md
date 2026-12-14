@@ -1,26 +1,33 @@
-# Requirements
+# 01 Requirements · EPD7.3 R19
 
-[简体中文](README.md) · English
+[Workflow · 01 Requirements](../../README.en.md#01-requirements) · [简体中文](README.md) · [Skill](SKILL.md)
 
-Turn a product description or a board revision request into a specification that can drive component selection. Resolve the questions that can change the circuit topology, part numbers, interfaces, or board outline first.
+> Design a 7.3-inch e-paper frame with web uploads on a single Li-ion cell and offline TF card playback on four AAA cells, both on the same two-layer PCB.
 
-![STM32 and BMP280 example requirements with a regulated 3.3 V supply, 100 kHz I²C, and SWD](assets/readme/requirements.svg)
+**Separate shared constraints from build options.** The two frames share a two-layer PCB, ESP32-S3, display interface and USB programming path. The batteries call for different charging and regulation circuits.
 
-## Sensor board requirements example
+| Requirement | Web | Offline TF |
+| --- | --- | --- |
+| Photos | Upload | Local TF card |
+| J6 input | Protected Li-ion cell | Four AAA cells |
+| Charging | Fit U10 and support parts | Omit U10 |
+| Bring-up | Upload, refresh, charge, idle | Read card, refresh, idle |
 
-> I want to build a sensor board with an STM32F103C8T6 and a bare BMP280. Use an external regulated 3.3 V supply and 100 kHz I²C, and keep SWD for debugging.
+**Handoff** · Record the two builds in a requirements table. Keep peak load, standby current and battery life open until measured. The schematic shows which peripherals can be switched off.
 
-| Input | What to hand off |
-| --- | --- |
-| Function and specified parts | The STM32 reads the BMP280 over I²C. The sensor is a bare IC. |
-| Power and interfaces | External regulated 3.3 V, 100 kHz I²C, and SWD |
-| Board outline and assembly | Confirm the board dimensions, mounting hole positions, and connector orientations. |
-| Acceptance checks | At the intended supply voltage, check that the sensor responds and returns readings. Verify that the SWD debugger connects. |
+[![EPD7.3 R19](../../examples/epd73-r19/images/r19-en.webp)](../../examples/epd73-r19/images/r19-en.webp)
 
-Treat user-specified conditions as design requirements. Record the source of any known peak current, assembly, and procurement constraints. Prioritize missing information by how much it can change the design. [STM32 and BMP280 sample input](../../03-schematic/easyeda-schematic-orchestrator/examples/requirements.json)
+## Getting started
 
-## Get started
+Record the brief, constraints, assumptions and tests. For battery designs, put display refresh and radio activity on a shared timeline to estimate peak load.
 
-Give the skill the original request, any existing drawings or BOM, and the stage you want to reach. For a board revision, identify the interfaces, mechanical features, and parts to carry forward. Hand off `requirements.md` or the requirements table with confirmed conditions, open questions, and acceptance checks.
+This command uses a synthetic load profile.
 
-[Skill instructions (Chinese)](SKILL.md) · [Next: component selection](../../02-part-selection/schematic-part-selection/README.en.md)
+```sh
+p=01-requirements/easyeda-hardware-requirements/scripts
+python3 "$p/power_budget.py" "$p/power-overlap-example.json"
+```
+
+Run the example from the repository root. It uses synthetic loads, not R19 measurements.
+
+[Next · 02 Parts](../../02-part-selection/schematic-part-selection/README.en.md)

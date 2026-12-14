@@ -1,6 +1,7 @@
 """Opt-in offline Playwright checks in a fresh Edge profile. Run from the installed/source PCB Skill."""
 import json
 from pathlib import Path
+from string import Template
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -15,6 +16,27 @@ def command(name, *args, code=0):
     if result.returncode != code:
         raise AssertionError(result.stderr or result.stdout)
     return result.stdout
+
+
+def check_fab_revision(page):
+    assets = ROOT / "assets"
+    template = Template((assets / "fab-review.html").read_text(encoding="utf-8"))
+    summary = {
+        "status": "blocked", "desktopVersion": "fixture",
+        "drc": {"total": 0, "passed": True}, "gerber": {"passed": True, "issues": []},
+        "silkGraphics": {"status": "incomplete", "sides": {"top": {"rows": [], "reasons": []}, "bottom": {"rows": [], "reasons": []}}},
+    }
+    model = {"project": "fixture", "bounds": None, "outline": [], "rows": [], "counts": {}}
+    for field in ("localBoardContentSha256", "semanticSha256", None):
+        digest = "a" * 64 if field else ""
+        model["summary"] = {**summary, **({field: digest} if field else {})}
+        page.set_content(template.substitute(
+            data=json.dumps(model), masks="", artwork="", styles="",
+            script=(assets / "js/fab-review.js").read_text(encoding="utf-8")))
+        assert page.locator("#revision").get_attribute("title") == digest
+        assert page.locator("#revision").inner_text() == "PCB 版次 " + (digest[:12] or "未提供")
+        assert page.locator("#verdict").inner_text() == "打样受阻"
+        assert page.locator("#empty-art").is_visible()
 
 
 def run(out):
@@ -74,6 +96,7 @@ def run(out):
         page.get_by_text("已停止计算", exact=False).first.wait_for()
         assert not page.evaluate("Boolean(window.__LV_READY)")
         print("modified operating point refused", flush=True)
+        check_fab_revision(page)
         assert not errors, errors
         browser.close()
 

@@ -1,40 +1,39 @@
-<div align="center">
-
 # EasyEDA Schematic Orchestrator
 
-简体中文 · [English](README.en.md)
+[回到首页 · 03 原理图](../../README.md#03-原理图) · [English](README.en.md) · [执行说明](SKILL.md)
 
-**面向嘉立创 EDA 专业版的 AI 原理图绘制工作流**
+导航 · [快速安装](#快速安装) · [开始设计](#开始设计) · [元件知识库](#常用元件知识库) · [文档导航](#文档导航)
 
-[![Version](https://img.shields.io/badge/version-0.7.1-2563eb)](docs/VALIDATION.md) [![Python](https://img.shields.io/badge/Python-%E2%89%A53.10-3776ab?logo=python&logoColor=white)](pyproject.toml) [![License](https://img.shields.io/badge/license-MIT-64748b)](LICENSE)
+**从 J6 追到主控 U1。** P3 画出电池输入、USB 和充电支路。P4 的两路输出经过 R130 或 R132 接到 `3V3_AON`，再到 P1 页 U1 的 2 脚。P2 展开外设接口，P5 说明屏幕、TF 卡、功放和麦克风如何分别上电。
 
-[效果示例](#效果示例) · [快速安装](#快速安装) · [开始设计](#开始设计) · [常用元件知识库](#常用元件知识库) · [现场样例](#现场样例与图面复核) · [文档导航](#文档导航)
+下方五页来自嘉立创 EDA 专业版原生导出。点击可放大，P2 隐去了历史图框字段。
 
-</div>
+| P1 · 主控与调试 | P2 · 屏幕与外设 |
+| :---: | :---: |
+| [![P1 · 主控与调试](../../examples/epd73-r19/images/sheet-1.webp)](../../examples/epd73-r19/images/sheet-1.webp) | [![P2 · 屏幕与外设](../../examples/epd73-r19/images/sheet-2.webp)](../../examples/epd73-r19/images/sheet-2.webp) |
 
-宿主 AI 负责理解需求、查阅资料和设计审阅，Python 执行确定性校验。现场读写通过嘉立创桌面客户端自带的 `LCEDA-Pro` 和公开 `eda.*` API。现有编译与布局算法仍可在本地运行。直接使用宿主模型，安装后即可运行离线规划。
+[![P3 · 电池与 USB](../../examples/epd73-r19/images/sheet-3.webp)](../../examples/epd73-r19/images/sheet-3.webp)
 
-## 效果示例
+| P4 · 双路稳压 | P5 · 外设电源控制 |
+| :---: | :---: |
+| [![P4 · 双路稳压](../../examples/epd73-r19/images/sheet-4.webp)](../../examples/epd73-r19/images/sheet-4.webp) | [![P5 · 外设电源控制](../../examples/epd73-r19/images/sheet-5.webp)](../../examples/epd73-r19/images/sheet-5.webp) |
 
-**STM32F103C8T6 与 BMP280 的测试原理图**。下图由嘉立创 EDA 从保存重开的历史测试工程原生导出，可以看见 3.3 V 输入、MCU、I²C 传感器和 SWD 的分区。 [导图来源与验证范围](docs/images/README.md#早期-stm32-与-bmp280)
+**交付给 PCB**　保存、重开并回读工程，保留同版图纸、原生网表 `.enet`、BOM 和封装。先确认工程、图页、器件库与写入范围，再执行落图。
 
-[![原理图绘制结果，包含 MCU、BMP280 I²C、供电和 SWD 分区](docs/images/stm32-bmp280-native.png)](docs/images/stm32-bmp280-native.png)
+<details>
+<summary>离线生成设计草稿</summary>
 
-**从用户需求到可审阅电路方案**。离线示例先整理用户输入与补问，再生成设计确认草稿与结构化电路计划。它把已给的 3.3 V、I²C 100 kHz 与 SWD 记录下来，把上拉、电路假设和目标工程交给确认。
+从仓库根目录执行，使用已安装依赖的原理图环境。[设计草稿样例](examples/contract-DRAFT.md)
 
-| 可以拿到的材料 | 用来核对什么 |
-| --- | --- |
-| 原理图设计确认草稿 | 电源、接口、元件和候选默认值 |
-| 电路计划 | 功能模块、器件实例、预期引脚和网络 |
-| 现场执行后的同版文件 | 保存重开的原理图、网表、BOM 和逐脚回读证据 |
+用 `eso` 整理需求、查询知识库、核验器件和电路计划。核对目标图页与授权后，通过桌面官方 CLI 绘图，保存重开并比对。下列离线演示只生成设计草稿。
 
-安装 `eso` 及依赖后，在本 Skill 目录运行离线示例。输出 `05-contract-DRAFT.md` 和 `06-plan-DRAFT.json`，供审阅与确认。
+先按下方安装说明准备原理图运行环境。
 
 ```sh
-python3 scripts/demo_workflow.py --out runs/offline-design-demo
+(cd 03-schematic/easyeda-schematic-orchestrator && python3 scripts/demo_workflow.py --out runs/offline-design-demo)
 ```
 
-[执行说明](SKILL.md) · [设计确认草稿](examples/contract-DRAFT.md) · [独立原理图审查](extras/schematic-verified-layout/README.md)
+</details>
 
 ## 适合做什么
 
@@ -125,9 +124,7 @@ eso kb-search '三极管低侧驱动'
 
 ## 开始设计
 
-直接向宿主 AI 描述功能、所选模块和已知条件，例如“帮我画一个 STM32 最小系统”或
-“使用我选好的模块画原理图，先核对官方应用电路”。选型尚未确定时也可以让 AI 协助选择。
-
+> 做一款 7.3 英寸墨水屏相框，联网版用单节锂电、能上传照片，离线版用四节 AAA、从 TF 卡读图，两款共用一块双层板。
 
 <details>
 <summary><strong>查看执行阶段与命令链</strong></summary>
@@ -244,42 +241,7 @@ eso kb-search '三极管低侧驱动' --kind circuit
 
 ## 现场样例与图面复核
 
-### MCU 与双支路组合
-
-![STM32F103C8T6 与 NPN、NMOS 双支路的 EDA 原生原理图](docs/images/stm32-npn-nmos-native.png)
-
-STM32F103C8T6 + MMBT3904LT1G + AO3400A，包含 3.3V MCU、SWD 和两条 12V 静态电阻负载支路。
-共 21 件器件、93 个物理脚、32 个 NC。图纸于 2026-11-13 保存重开后原生导出，
-完成连接回读与当时的图面审阅，过程中包含宿主实测布局修订和文字恢复。
-
-> [!NOTE]
-> 这张历史图在 0.5.2 复审中发现两处同网无接点交叉，当前图面待重排，电气性能待验证。
-> 旧现场记录与复审结果分别保留。[图面可读性复盘](references/live-recovery.md#图面可读性复盘)
-
-### 独立支路与缺件恢复
-
-<table>
-<tr>
-<th width="50%">NPN 低侧开关</th>
-<th width="50%">中断恢复后的原理图</th>
-</tr>
-<tr>
-<td><a href="docs/images/README.md#npn-低侧开关"><img src="docs/images/npn-low-side-native.png" alt="NPN 低侧开关原生图纸" width="100%"></a></td>
-<td><a href="docs/images/README.md#缺件恢复测试"><img src="docs/images/npn-recovery-native.png" alt="缺件恢复后保存重开的原生图纸" width="100%"></a></td>
-</tr>
-<tr>
-<td>独立供电与控制端子，完成连接回读。电气性能待验证。</td>
-<td>保留 1 件已有实例，补放 5 件，再接线、保存重开与回读。电气性能待验证。</td>
-</tr>
-</table>
-
-| 更多历史效果图 | 内容与当前状态 |
-|---|---|
-| [NPN 低侧开关](docs/images/README.md#npn-低侧开关) | MMBT3904LT1G，独立供电与控制端子 |
-| [NMOS 低侧开关](docs/images/README.md#nmos-低侧开关) | AO3400A，复审发现三行说明穿框，待修订 |
-| [缺件恢复测试](docs/images/README.md#缺件恢复测试) | 保留 1 件已有实例，补放 5 件，再完成接线与保存重开 |
-
-完整图、图片来源和早期 STM32 + BMP280 预览见[效果图库](docs/images/README.md)。
+从 [R19 审图示例](extras/schematic-verified-layout/README.md) 查看逐脚网络、图面和交叉点检查。[历史离线样例与恢复测试](docs/images/README.md)单独归档。
 
 ## 开发与离线验证
 
@@ -320,3 +282,5 @@ Windows 可使用 `.venv\Scripts\python.exe` 运行相同 Python 命令。
 [MIT License](LICENSE) · [上游归属与分发说明](NOTICE)
 
 工程 UUID、本机路径、下载手册和原始运行证据保存在私有目录，发布材料须去标识。
+
+[下一步 · 独立审图](extras/schematic-verified-layout/README.md)

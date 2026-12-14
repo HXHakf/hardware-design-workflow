@@ -1,16 +1,37 @@
-# PCB 写回与制造预检
+# 05 布线与制造 · EPD7.3 R19
 
-简体中文 · [English](README.en.md)
+[回到首页 · 05 布线与制造](../../README.md#05-布线与制造) · [English](README.en.md) · [执行说明](SKILL.md)
 
-把同版 PCB 的已选摆位候选转成写回计划。核对目标板和权限后，在授权范围内写入，保存重开，再用新读回检查位置、角度、安装面和焊盘。
+**写回前核对目标板和授权范围。** 逐段规划走线，写入后保存重开，复查位号、角度、安装面、焊盘和已有铜线。下图左边是顶面，右边是翻板后的底面，省略铺铜、丝印和部分钻孔细节。
 
-![PCB Layout 的写回顺序，从绑定候选开始，经过写入与重开，到同版复验](assets/readme/pcb-writeback.svg)
+[![PCB1 正反面，1,259 段直线和 232 个过孔](../../examples/epd73-r19/images/layers.webp)](../../examples/epd73-r19/images/layers.webp)
+
+| Web · R130 | TF · R132 |
+| :---: | :---: |
+| [![Web · R130](../../examples/epd73-r19/images/net-web.webp)](../../examples/epd73-r19/images/net-web.webp) | [![TF · R132](../../examples/epd73-r19/images/net-tf.webp)](../../examples/epd73-r19/images/net-tf.webp) |
+
+**两个版本都要能用 USB 下载。** 从 J3 出发，D+ 经 R83 到 U1 的 14 脚，D− 经 R82 到 13 脚。U6 保留在两个装配版本中。
+
+[![USB 数据线，黄色 D+，绿色 D−](../../examples/epd73-r19/images/net-usb.webp)](../../examples/epd73-r19/images/net-usb.webp)
+
+### 为什么 DRC 报告为零仍不能投板
+
+[![R19 制造文件审阅页，顶层丝印待复核](../../examples/epd73-r19/images/preflight.png)](../../examples/epd73-r19/images/preflight.png)
+
+| 核对内容 | 这次实际读到了什么 |
+| --- | --- |
+| [逐脚核对](references/revision-checks.md) | 410 个焊盘按位号和脚号归并成 399 组，与原生网表逐组匹配。其中 27 组两侧网名均为空，仍需核对设计意图。 |
+| 原生 DRC | 0 项。 |
+| Gerber 与钻孔 | 1,259 段直线全部匹配，3 份钻孔程序。导出文件中的 G90 指令位置有提示。 |
+| 贴片坐标 | 133 条记录。TF 卡座 P1 的中心相对参考点沿 X 偏移 −0.05 mm，贴片前核对基准。 |
+| **顶面丝印待复核** | 工具无法可靠分辨 14 项文字对应的实际笔画，包括 BAT、EPD 和极性标记。制造预检停在这里。逐项看原始丝印层，确认可读性和间距。 |
+| **版本清单待确认** | 编辑器只返回 Basis，基础 BOM 有 55 个分组、133 个位号，含两条支路。分别核对两版的 BOM、不贴装清单和贴片坐标后才能用于装配。 |
+
+**先解决两件事。** 对照顶层原始丝印检查 BAT、EPD、极性等 14 项标记，再从 Basis 分别核对 Web 和 TF 的选装清单。上图来自 2026 年 12 月 14 日的设计复核，未下单或验证实板。
 
 ## 一处焊盘偏移如何被发现
 
 合成用例把 J1 的候选中心换算为官方坐标中的器件锚点。计划给出的锚点为 X 52 mil、Y 230 mil，旋转 180°。对齐的模拟读回通过了 5 个器件、14 个焊盘的检查。当 J1 的 1 号焊盘在 X 方向偏移 1 mil 时，同一检查返回具体的不匹配位置。
-
-![离线对账示例，J1 焊盘 1 的预期 X 为负 16 mil，模拟读回负 15 mil 时被拒绝](assets/readme/pad-readback.svg)
 
 在本 Skill 目录可以复跑这条几何回归。示例离线核对模拟读回。
 

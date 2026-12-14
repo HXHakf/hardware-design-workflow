@@ -1,40 +1,39 @@
-<div align="center">
-
 # EasyEDA Schematic Orchestrator
 
-[简体中文](README.md) · English
+[Workflow · 03 Schematic](../../README.en.md#03-schematic) · [简体中文](README.md) · [Skill](SKILL.md)
 
-**An AI-assisted schematic design workflow for EasyEDA Pro**
+[Installation](#quick-installation) · [Design](#start-a-design) · [Knowledge base](#component-knowledge-base) · [Docs](#documentation)
 
-[![Version](https://img.shields.io/badge/version-0.7.1-2563eb)](docs/VALIDATION.md) [![Python](https://img.shields.io/badge/Python-%E2%89%A53.10-3776ab?logo=python&logoColor=white)](pyproject.toml) [![License](https://img.shields.io/badge/license-MIT-64748b)](LICENSE)
+**Follow J6 to the controller.** Sheet P3 shows battery input, USB and charging. On P4, R130 or R132 connects a regulator output to `3V3_AON`, which feeds U1 pin 2 on P1. P2 shows peripheral interfaces. P5 separates the enables for display, TF card, amplifier and microphone.
 
-[Worked example](#worked-example) · [Quick installation](#quick-installation) · [Start a design](#start-a-design) · [Component knowledge base](#component-knowledge-base) · [Field examples](#field-examples-and-drawing-review) · [Documentation](#documentation)
+Open any of the five EasyEDA Pro exports to zoom in. The historical title block on P2 is masked.
 
-</div>
+| P1 · Controller | P2 · Peripherals |
+| :---: | :---: |
+| [![P1 · Controller](../../examples/epd73-r19/images/sheet-1.webp)](../../examples/epd73-r19/images/sheet-1.webp) | [![P2 · Peripherals](../../examples/epd73-r19/images/sheet-2.webp)](../../examples/epd73-r19/images/sheet-2.webp) |
 
-The host AI turns requirements into a circuit proposal, looks up sources, and reviews design decisions. Python runs the repeatable checks. Live operations use the desktop client's `LCEDA-Pro` CLI and public `eda.*` APIs. Compilation and layout planning can run offline with the existing tools.
+[![P3 · Battery and USB](../../examples/epd73-r19/images/sheet-3.webp)](../../examples/epd73-r19/images/sheet-3.webp)
 
-## Worked example
+| P4 · Regulators | P5 · Power enables |
+| :---: | :---: |
+| [![P4 · Regulators](../../examples/epd73-r19/images/sheet-4.webp)](../../examples/epd73-r19/images/sheet-4.webp) | [![P5 · Power enables](../../examples/epd73-r19/images/sheet-5.webp)](../../examples/epd73-r19/images/sheet-5.webp) |
 
-**STM32F103C8T6 and BMP280 test schematic.** EasyEDA Pro exported this historical test drawing after saving and reopening it. The drawing shows the 3.3 V input, MCU, I²C sensor, and SWD blocks. [Drawing provenance and verification scope (Chinese)](docs/images/README.md#早期-stm32-与-bmp280)
+**PCB handoff** · Save, reopen and read back the design. Keep the drawings, native `.enet`, BOM and footprints from that revision. Confirm the target project, sheet, library and write scope before editing.
 
-[![Native schematic output with the MCU, BMP280 I²C interface, power input, and SWD blocks](docs/images/stm32-bmp280-native.png)](docs/images/stm32-bmp280-native.png)
+<details>
+<summary>Offline draft</summary>
 
-The offline demo gathers the original request and any answers to follow-up questions. It produces a draft design contract and a structured circuit plan. The sample records the specified 3.3 V supply, 100 kHz I²C, and SWD. It leaves the pull-ups, circuit assumptions, and target project for confirmation.
+Run from the repository root in the schematic environment. [Sample draft](examples/contract-DRAFT.md)
 
-| Output | What you can check |
-| --- | --- |
-| Draft design contract | Power, interfaces, parts, and proposed defaults |
-| Circuit plan | Functional blocks, component instances, expected pins, and nets |
-| Artifacts after an approved editor run | The reopened schematic, netlist, BOM, and pin-by-pin readback from the same revision |
+Use `eso` to assess the brief, consult the component library and check a circuit plan. Confirm the target sheet and permission before using the official CLI, then save, reopen and compare. The offline demo only produces drafts.
 
-With `eso` and its dependencies installed, run the offline demo from this skill directory. Review `05-contract-DRAFT.md` and `06-plan-DRAFT.json` in the output.
+Use the schematic environment from the installation guide below.
 
 ```sh
-python3 scripts/demo_workflow.py --out runs/offline-design-demo
+(cd 03-schematic/easyeda-schematic-orchestrator && python3 scripts/demo_workflow.py --out runs/offline-design-demo)
 ```
 
-[Skill instructions (Chinese)](SKILL.md) · [Sample draft contract (Chinese)](examples/contract-DRAFT.md) · [Independent schematic review](extras/schematic-verified-layout/README.en.md)
+</details>
 
 ## What the skill does
 
@@ -121,7 +120,7 @@ eso kb-search '三极管低侧驱动'
 
 ## Start a design
 
-Tell your host AI what the circuit needs to do, which modules you've chosen, and any known conditions. For example, ask it to draw an STM32 minimum system or review the manufacturer reference circuit for a module before drawing. You can also ask for help with component selection.
+> Design a 7.3-inch e-paper frame with web uploads on a single Li-ion cell and offline TF card playback on four AAA cells, both on the same two-layer PCB.
 
 <details>
 <summary><strong>Execution stages and commands</strong></summary>
@@ -215,39 +214,7 @@ Live testing used upstream v1.17.0. Version v1.16.0 had compatibility issues wit
 
 ## Field examples and drawing review
 
-### MCU with two switching branches
-
-![Native EasyEDA drawing of the STM32F103C8T6 with NPN and NMOS branches](docs/images/stm32-npn-nmos-native.png)
-
-The STM32F103C8T6, MMBT3904LT1G, and AO3400A example uses a 3.3 V MCU, SWD, and two 12 V resistive load branches. It contains 21 components, 93 physical pins, and 32 explicit no-connect pins. The native drawing was exported after saving and reopening it on 2026-11-13. That run included connection readback, a drawing review, and layout and text corrections based on measurements.
-
-> [!NOTE]
-> The v0.5.2 review found two same-net crossings without junctions in this historical drawing. The layout needs revision and electrical performance still needs validation. [Drawing review history (Chinese)](references/live-recovery.md#图面可读性复盘)
-
-### Standalone switch and missing-part recovery
-
-<table>
-<tr>
-<th width="50%">NPN low-side switch</th>
-<th width="50%">Drawing after interruption recovery</th>
-</tr>
-<tr>
-<td><a href="docs/images/README.md#npn-低侧开关"><img src="docs/images/npn-low-side-native.png" alt="Native NPN low-side switch schematic" width="100%"></a></td>
-<td><a href="docs/images/README.md#缺件恢复测试"><img src="docs/images/npn-recovery-native.png" alt="Native drawing after replacing missing parts, saving, and reopening" width="100%"></a></td>
-</tr>
-<tr>
-<td>Separate power and control terminals. Connection readback completed. Electrical performance remains to be tested.</td>
-<td>Kept one existing instance and added five missing parts. Then connected, saved, reopened, and read back the drawing. Electrical performance remains to be tested.</td>
-</tr>
-</table>
-
-| Other historical drawings | Contents and current status |
-| --- | --- |
-| [NPN low-side switch (Chinese)](docs/images/README.md#npn-低侧开关) | MMBT3904LT1G with separate power and control terminals |
-| [NMOS low-side switch (Chinese)](docs/images/README.md#nmos-低侧开关) | AO3400A. The review found three lines of text crossing a block frame. The drawing needs revision. |
-| [Missing-part recovery test (Chinese)](docs/images/README.md#缺件恢复测试) | Kept one existing instance, added five missing parts, connected, saved, and reopened the drawing. |
-
-See the [drawing gallery (Chinese)](docs/images/README.md) for full images, their provenance, and the early STM32 and BMP280 example.
+See [R19 review](extras/schematic-verified-layout/README.en.md) for pin and drawing checks. [Historical examples and recovery tests](docs/images/README.md) are archived separately.
 
 ## Development and offline verification
 
@@ -285,3 +252,5 @@ On Windows, use `.venv\Scripts\python.exe` for the Python commands. The demos us
 [MIT License](LICENSE) · [Upstream attribution and distribution notes](NOTICE)
 
 Keep project UUIDs, local paths, downloaded datasheets, and raw run evidence in private directories. Remove identifying information from publication materials.
+
+[Next · Design review](extras/schematic-verified-layout/README.en.md)

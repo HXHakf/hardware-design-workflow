@@ -1,5 +1,5 @@
 <p align="center">
-  <strong>简体中文</strong> · <a href="README.en.md">English</a> · <a href="#快速开始">快速开始</a> · <a href="examples/epd73-r19/README.md">R19 实战</a> · <a href="#安装与使用">安装</a>
+  <strong>简体中文</strong> · <a href="README.en.md">English</a> · <a href="#快速开始">快速开始</a> · <a href="#从需求到双层板">五阶段实战</a> · <a href="#安装与使用">安装</a>
 </p>
 
 [![从一句话需求到 PCB 打样 · EPD7.3 R19 顶层实际走线与焊盘](examples/epd73-r19/images/r19-zh.webp)](examples/epd73-r19/README.md)
@@ -12,27 +12,209 @@
 
 ## 快速开始
 
-1. **看实际工程**　[浏览 R19 案例](examples/epd73-r19/README.md)，或[下载仓库](https://github.com/HXHakf/hardware-design-workflow/archive/refs/heads/main.zip)，解压后用浏览器打开 `examples/epd73-r19/explore.html`。切换 Web 和 TF，比较两面的供电走线，点图放大。无需登录或安装 EDA。
+1. **看实际工程**　[浏览 R19 案例](#从需求到双层板)，或[下载仓库](https://github.com/HXHakf/hardware-design-workflow/archive/refs/heads/main.zip)，解压后用浏览器打开 `examples/epd73-r19/explore.html`。切换 Web 和 TF，比较两面的供电走线，点图放大。无需登录或安装 EDA。
 2. **跑一次检查**　在仓库根目录执行 `python3 tools/check_pcb_entry.py`（Python 3.10+）。看到 `PASS` 表示工具能核对合成样板的 14 个脚号，并拦截缺失或变更的网表。[生成可拖动的布局预览](#离线体验)
 3. **做自己的板**　[安装所需技能](#安装与使用)，在支持 Agent Skills 的助手里打开仓库，发出上面的需求，换成你的产品、供电条件和交付目标。[整板与局部任务入口](AGENTS.md)
 
 ## 从需求到双层板
 
-[![U7 和 U11 的输出分别到 R130 和 R132，选装后接入 3V3_AON](examples/epd73-r19/images/power.webp)](examples/epd73-r19/README.md#两种装配方案)
+[01 需求](#01-需求) · [02 选型](#02-选型) · [03 原理图](#03-原理图) · [独立审图](#独立审图) · [04 布局](#04-布局) · [05 布线与制造](#05-布线与制造)
 
-**Web 版装 R130，TF 版装 R132。** 两种版本共用 ESP32-S3，稳压支路按版本选装。把两颗电阻同时列入基础 BOM 很正常，但直接照单贴装就会把两路输出接在一起。
+点击阶段名在本页跳转。每一步下方都能展开操作方法。示例命令从仓库根目录执行，使用新的输出目录。
 
-| 阶段 | R19 中的设计决定 | 工程证据 |
+## 01 需求
+
+**先分清哪些条件共用，哪些必须按版本决定。** R19 的两种相框共用双层板、ESP32-S3、屏幕接口和 USB 下载通路。电池不同，充电电路和稳压器的装配也跟着变。
+
+| 需求 | Web 联网版 | TF 离线版 |
 | --- | --- | --- |
-| 01 [需求](01-requirements/easyeda-hardware-requirements/README.md) | 统一主控、板框和屏幕接口，区分电池与充电需求 | [两版对照](examples/epd73-r19/README.md#两种装配方案) |
-| 02 [选型](02-part-selection/schematic-part-selection/README.md) | Web 版用 U7 升降压，TF 版用 U11 降压 | [稳压与选装图](examples/epd73-r19/images/sheet-4.webp) |
-| 03 [原理图](03-schematic/easyeda-schematic-orchestrator/README.md) | 在五页图纸间追踪电源与信号，按网络[独立审图](03-schematic/easyeda-schematic-orchestrator/extras/schematic-verified-layout/README.md) | [五页原理图](examples/epd73-r19/README.md#原理图) |
-| 04 [布局](04-pcb-html-preview/easyeda-pcb-preview/README.md) | 核对屏幕连接器、TF 卡座和 USB-C 的位置与插拔方向 | [顶面与底面](examples/epd73-r19/README.md#pcb1) |
-| 05 [布线与制造](05-pcb-layout/easyeda-pcb-layout/README.md) | 逐段核对走线、焊盘、原生 DRC 和制造文件 | [实际预检结果](examples/epd73-r19/README.md#打样前复核) |
+| 照片来源 | 网络上传 | 本地 TF 卡 |
+| J6 电池输入 | 带保护板的单节锂电 | 四节 AAA |
+| 板上充电 | 装 U10 及外围 | U10 不贴 |
+| 到板验证 | 上传、刷屏、充电与待机 | 读卡、刷屏与待机 |
+
+**交付给选型**　把这些条件、续航目标和验证方法写进需求表。图纸能说明哪些外设可以断电，负载峰值、待机电流和实际续航要用样机测量。
+
+<details>
+<summary>在自己的项目中使用 · 01 需求</summary>
+
+记录原话、硬性约束、假设和验证方法。电池项目把刷屏和无线发射放到同一条时间轴，按重叠窗口估算峰值。
+
+以下是合成负载示例。
+
+```sh
+p=01-requirements/easyeda-hardware-requirements/scripts
+python3 "$p/power_budget.py" "$p/power-overlap-example.json"
+```
+
+[阶段指南](01-requirements/easyeda-hardware-requirements/README.md) · [执行说明](01-requirements/easyeda-hardware-requirements/SKILL.md)
+
+</details>
+
+## 02 选型
+
+**两个版本都需要 3.3 V。** Web 版用 U7 升降压，TF 版用 U11 降压。选装的零欧电阻决定哪一路接入主控的常供电网络。
+
+| 位号 | 完整型号与封装 | 立创编号 |
+| --- | --- | --- |
+| U7 | TPS631000DRLR<br>SOT-583-8 | C5219190 |
+| U11 | TPS562242DRLR<br>SOT-5X3-6 | C19272253 |
+| U10 | TP4056-42-ESOP8<br>ESOP-8 | C16581 |
+| R130、R132 | 0603WAF0000T5E<br>0603 | C21189 |
+
+这些是 R19 基础 BOM 的记录。复用时核对原厂手册中的输入范围、负载能力、温升和推荐外围，再按同一采购编号确认库存、交期和价格。
+
+[![R19 电源区，R130 和 R132 的输出汇入 3V3_AON](examples/epd73-r19/images/power.webp)](examples/epd73-r19/images/power.webp)
+
+**装配决定**　Web 版装 R130，TF 版装 R132。两颗只能装一颗，同时装会把两路输出连在一起。
+
+<details>
+<summary>在自己的项目中使用 · 02 选型</summary>
+
+按工况查手册的具体页码，核对封装后缀、库符号、供应商编码和数量档。给每个候选标明已选或待定，再交给绘图。
+
+[立创商城取证指南](02-part-selection/schematic-part-selection/references/lcsc-research.md)
+
+[阶段指南](02-part-selection/schematic-part-selection/README.md) · [执行说明](02-part-selection/schematic-part-selection/SKILL.md)
+
+</details>
+
+## 03 原理图
+
+**从 J6 追到主控 U1。** P3 画出电池输入、USB 和充电支路。P4 的两路输出经过 R130 或 R132 接到 `3V3_AON`，再到 P1 页 U1 的 2 脚。P2 展开外设接口，P5 说明屏幕、TF 卡、功放和麦克风如何分别上电。
+
+下方五页来自嘉立创 EDA 专业版原生导出。点击可放大，P2 隐去了历史图框字段。
+
+| P1 · 主控与调试 | P2 · 屏幕与外设 |
+| :---: | :---: |
+| [![P1 · 主控与调试](examples/epd73-r19/images/sheet-1.webp)](examples/epd73-r19/images/sheet-1.webp) | [![P2 · 屏幕与外设](examples/epd73-r19/images/sheet-2.webp)](examples/epd73-r19/images/sheet-2.webp) |
+
+**P3 · 电池输入、USB 下载与充电**
+
+[![P3 · 电池与 USB](examples/epd73-r19/images/sheet-3.webp)](examples/epd73-r19/images/sheet-3.webp)
+
+| P4 · 双路稳压 | P5 · 外设电源控制 |
+| :---: | :---: |
+| [![P4 · 双路稳压](examples/epd73-r19/images/sheet-4.webp)](examples/epd73-r19/images/sheet-4.webp) | [![P5 · 外设电源控制](examples/epd73-r19/images/sheet-5.webp)](examples/epd73-r19/images/sheet-5.webp) |
+
+**交付给 PCB**　保存、重开并回读工程，保留同版图纸、原生网表 `.enet`、BOM 和封装。先确认工程、图页、器件库与写入范围，再执行落图。
+
+<details>
+<summary>在自己的项目中使用 · 03 原理图</summary>
+
+用 `eso` 整理需求、查询知识库、核验器件和电路计划。核对目标图页与授权后，通过桌面官方 CLI 绘图，保存重开并比对。下列离线演示只生成设计草稿。
+
+先按下方安装说明准备原理图运行环境。
+
+```sh
+(cd 03-schematic/easyeda-schematic-orchestrator && python3 scripts/demo_workflow.py --out runs/offline-design-demo)
+```
+
+[阶段指南](03-schematic/easyeda-schematic-orchestrator/README.md) · [执行说明](03-schematic/easyeda-schematic-orchestrator/SKILL.md)
+
+</details>
+
+## 独立审图
+
+**用两条时钟线做交叉检查。** P1 页主控 U1 的 6 脚是屏幕时钟，8 脚是读卡时钟。到 P2 页按网名查找终点。表中的 P1.5 指 TF 卡座的 5 脚，P1 在这里是器件位号。
+
+| 网络 | 需要对应的脚号 | 顶 / 底层线段 | 过孔 |
+| --- | --- | --- | --- |
+| EPD_SCLK | U1.6、J9.5、R23.1 | 7 / 7 | 2 |
+| SD_SCLK | U1.8、P1.5 | 7 / 2 | 2 |
+
+[![屏幕时钟为黄色，读卡时钟为绿色](examples/epd73-r19/images/net-clock.webp)](examples/epd73-r19/images/net-clock.webp)
+
+**审图记录**　按同版图纸检查真实脚号、网络标签、跨框导线、交叉接点和文字可读性。R19 的 410 个焊盘归并为 399 组位号与脚号，网表逐组一致，其中 27 组两边网名均为空，仍需确认悬空意图。时序与信号质量另行验证。
+
+<details>
+<summary>在自己的项目中使用 · 独立审图</summary>
+
+用 LED 合成电路复现正确接线、断线和跨模块连线三种情况，分别查看 `scene-report.json`、`broken-report.json` 和 `bridged-readability-report.json`。
+
+```sh
+(cd 03-schematic/easyeda-schematic-orchestrator/extras/schematic-verified-layout && python3 scripts/led_demo.py --out runs/led-audit-demo)
+```
+
+[阶段指南](03-schematic/easyeda-schematic-orchestrator/extras/schematic-verified-layout/README.md) · [执行说明](03-schematic/easyeda-schematic-orchestrator/extras/schematic-verified-layout/SKILL.md)
+
+</details>
+
+## 04 布局
+
+**先看开口，再看高度。** R19 板框外接尺寸为 66.167 × 53.467 mm。左侧找屏幕接口，左下看 TF 卡座，底边定位 USB-C。检查插拔方向、四个安装孔和板边净空，再用三维视图查看器件相对位置。
+
+| 2D · 接口与焊盘 | 3D · 器件占位示意 |
+| :---: | :---: |
+| [![2D · 接口与焊盘](examples/epd73-r19/images/layout-2d.png)](examples/epd73-r19/images/layout-2d.png) | [![3D · 器件占位示意](examples/epd73-r19/images/layout-3d.png)](examples/epd73-r19/images/layout-3d.png) |
+
+两张图都由同一份 R19 快照生成。三维高度和外形是估算值，装壳前要用真实模型复核。试排时导出候选 JSON，连同 `board.json`、`project.json` 和对应网表交给写回阶段。
+
+<details>
+<summary>在自己的项目中使用 · 04 布局</summary>
+
+建板前可用 `layout-planner.html` 试排板框、固定孔、禁布区和外围器件。布局后用 `verifier.html` 比较供电与回流、近场 EMI、平面谐振和散热。平面谐振需要电源与地平面对。估算值取决于叠层、铜皮和工况，R19 本次没有做实物测量。
+
+下面用合成板生成物理场估算页面。
+
+```sh
+pcb=05-pcb-layout/easyeda-pcb-layout
+python3 "$pcb/scripts/epro_to_verifier.py" \
+  "$pcb/examples/synthetic-board-pack.json" \
+  --verify-json "$pcb/examples/synthetic-verify.json" -o runs/pcb-verifier-demo/verifier.html
+```
+
+[概念试排](05-pcb-layout/easyeda-pcb-layout/assets/layout-planner.html) · [物理场验证工具](05-pcb-layout/easyeda-pcb-layout/assets/layout-verifier.html)
+
+[阶段指南](04-pcb-html-preview/easyeda-pcb-preview/README.md) · [执行说明](04-pcb-html-preview/easyeda-pcb-preview/SKILL.md)
+
+</details>
+
+## 05 布线与制造
+
+**写回前核对目标板和授权范围。** 逐段规划走线，写入后保存重开，复查位号、角度、安装面、焊盘和已有铜线。下图左边是顶面，右边是翻板后的底面，省略铺铜、丝印和部分钻孔细节。
+
+[![PCB1 正反面，1,259 段直线和 232 个过孔](examples/epd73-r19/images/layers.webp)](examples/epd73-r19/images/layers.webp)
+
+| Web · R130 | TF · R132 |
+| :---: | :---: |
+| [![Web · R130](examples/epd73-r19/images/net-web.webp)](examples/epd73-r19/images/net-web.webp) | [![TF · R132](examples/epd73-r19/images/net-tf.webp)](examples/epd73-r19/images/net-tf.webp) |
+
+**两个版本都要能用 USB 下载。** 从 J3 出发，D+ 经 R83 到 U1 的 14 脚，D− 经 R82 到 13 脚。U6 保留在两个装配版本中。
+
+[![USB 数据线，黄色 D+，绿色 D−](examples/epd73-r19/images/net-usb.webp)](examples/epd73-r19/images/net-usb.webp)
+
+### DRC 未报错，为什么还不能投板？
+
+[![R19 制造文件审阅页，顶层丝印待复核](examples/epd73-r19/images/preflight.png)](examples/epd73-r19/images/preflight.png)
+
+| 核对内容 | 这次实际读到了什么 |
+| --- | --- |
+| [逐脚核对](05-pcb-layout/easyeda-pcb-layout/references/revision-checks.md) | 410 个焊盘按位号和脚号归并成 399 组，与原生网表逐组匹配。其中 27 组两侧网名均为空，仍需核对设计意图。 |
+| 原生 DRC | 0 项。 |
+| Gerber 与钻孔 | 1,259 段直线全部匹配，3 份钻孔程序。导出文件中的 G90 指令位置有提示。 |
+| 贴片坐标 | 133 条记录。TF 卡座 P1 的中心相对参考点沿 X 偏移 −0.05 mm，贴片前核对基准。 |
+| **顶面丝印待复核** | 工具无法可靠分辨 14 项文字对应的实际笔画，包括 BAT、EPD 和极性标记。制造预检停在这里。逐项看原始丝印层，确认可读性和间距。 |
+| **版本清单待确认** | 编辑器只返回 Basis，基础 BOM 有 55 个分组、133 个位号，含两条支路。分别核对两版的 BOM、不贴装清单和贴片坐标后才能用于装配。 |
+
+**先解决两件事。** 对照顶层原始丝印检查 BAT、EPD、极性等 14 项标记，再从 Basis 分别核对 Web 和 TF 的选装清单。上图来自 2026 年 12 月 14 日的设计复核，未下单或验证实板。
+
+<details>
+<summary>在自己的项目中使用 · 05 布线与制造</summary>
+
+写回计划绑定源板与候选，带网表的候选也要使用原网表。下列合成回归演示如何发现偏移 1 mil 的焊盘。生成制造审阅页时使用自己的同版板快照和制造导出。
+
+```sh
+(cd 05-pcb-layout/easyeda-pcb-layout && python3 -m unittest discover -s tests -p test_pcb_layout_writeback.py -k off_center_top_quarter_turn)
+```
+
+[同版制造预检命令](05-pcb-layout/easyeda-pcb-layout/SKILL.md#打样前核对制造文件)
+
+[阶段指南](05-pcb-layout/easyeda-pcb-layout/README.md) · [执行说明](05-pcb-layout/easyeda-pcb-layout/SKILL.md)
+
+</details>
 
 ## 打样交付
-
-**R19 当前停在制造复核。** 网表和 PCB 的 399 组脚号网络归属一致，原生 DRC 报告 0 项。顶层丝印仍需核实，两版贴片清单也要分别确认。案例里能看到检查通过的范围和剩余问题。
 
 - **裸板**　从同一版 PCB 导出 Gerber 和钻孔文件，打开[制造审阅页](05-pcb-layout/easyeda-pcb-layout/SKILL.md#打样前核对制造文件)检查板框、铜层、阻焊和丝印。
 - **SMT 贴片**　按版本核对 BOM、不贴装清单、器件方向和贴片坐标。整板写入依赖可写的桌面会话，局部走线按授权逐段完成并保存重开复核。
@@ -107,7 +289,7 @@ python3 "$pcb/scripts/preview.py" \
 
 - **换料或改脚**　[比较两版网表](05-pcb-layout/easyeda-pcb-layout/references/revision-checks.md#改了什么)，分开查看型号、封装和逐脚网络差异。带网表导出的候选在写回时必须匹配同一份原件。
 - **电池供电**　[并发负载示例](01-requirements/easyeda-hardware-requirements/SKILL.md#电池与脉冲负载)中，Wi-Fi 与刷屏重叠 5 ms，平均电流只有 4 mA，峰值却达到 400 mA。估算输入跌至 2.90 V，低于示例要求的 3.00 V。样机仍需实测。
-- **铜皮与回流**　[核对源板、铜层和负载](05-pcb-layout/easyeda-pcb-layout/references/revision-checks.md#铜皮与工况)后再叠加分析。缺少可信铜层时，可用[无铜皮估算](04-pcb-html-preview/easyeda-pcb-preview/README.md#物理场验证)比较早期方案。
+- **铜皮与回流**　[核对源板、铜层和负载](05-pcb-layout/easyeda-pcb-layout/references/revision-checks.md#铜皮与工况)后再叠加分析。缺少可信铜层时，可用[无铜皮估算](#04-布局)比较早期方案。
 
 [设计参考与取舍](docs/hardware-workflow-review.md) · [离线测试方法](docs/hardware-workflow-review.md#离线复跑) · [官方 CLI 现场验证记录](docs/official-cli-verification.md)
 

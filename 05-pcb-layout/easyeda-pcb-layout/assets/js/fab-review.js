@@ -117,8 +117,9 @@
   el('verdict').textContent = summary.status === 'blocked' ? '打样受阻' : '本次检查通过';
   el('verdict').classList.toggle('blocked', summary.status === 'blocked');
   el('project').textContent = data.project;
-  el('revision').textContent = 'PCB 版次 ' + summary.semanticSha256.slice(0, 12);
-  el('revision').title = summary.semanticSha256;
+  const revision = summary.localBoardContentSha256 ?? summary.semanticSha256;
+  el('revision').textContent = 'PCB 版次 ' + (revision ? revision.slice(0, 12) : '未提供');
+  el('revision').title = revision || '';
   el('client').textContent = '嘉立创 EDA 专业版 ' + summary.desktopVersion + ' · 全在线采集';
   el('empty-art').hidden = !!data.bounds;
   el('substrate').setAttribute('points', data.outline.map(p => p.join(',')).join(' '));
