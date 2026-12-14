@@ -1,48 +1,42 @@
 <p align="center">
-  <strong>简体中文</strong> · <a href="README.en.md">English</a> &nbsp;·&nbsp; <a href="#从需求到双层板">设计流程</a> · <a href="#打样交付">打样交付</a> · <a href="#安装与使用">安装</a>
+  <strong>简体中文</strong> · <a href="README.en.md">English</a> · <a href="#快速开始">快速开始</a> · <a href="examples/epd73-r19/README.md">R19 实战</a> · <a href="#安装与使用">安装</a>
 </p>
 
-![从一句话需求到 PCB 打样 · STM32 气压采集板概念示意](assets/readme/prototype-zh.svg)
+[![从一句话需求到 PCB 打样 · EPD7.3 R19 顶层实际走线与焊盘](examples/epd73-r19/images/r19-zh.webp)](examples/epd73-r19/README.md)
 
-**从一句话需求到 PCB 打样。** 在嘉立创 EDA 专业版中，AI 助手帮你把产品想法变成原理图和 PCB，完成制造预检，整理交给板厂的文件。你负责关键设计取舍和最终下单。
+**用 AI 助手和嘉立创 EDA 专业版，把一句产品需求做成可编辑的原理图、PCB 和打样资料。** 可以从零开始，也可以从已有的 BOM、原理图或 PCB 继续。
 
-> 帮我做一块 3.3 V 供电的 STM32 气压采集板，用 I²C 读取 BMP280，保留 SWD 调试口，做成双层板，准备好打样文件。
+> 做一款 7.3 英寸墨水屏相框，联网版用单节锂电、能上传照片，离线版用四节 AAA、从 TF 卡读图，两款共用一块双层板。
 
-[安装工作流](#安装与使用)后，在支持 Agent Skills 的助手中打开本仓库，发出上面这句话即可开始。已有 BOM、原理图或 PCB 时，附上现有资料就能从对应阶段继续。想先看看效果，可以[离线体验布局预览](#离线体验)。
+这是根据本工作流产出的 **EPD7.3 通用版 R19** 整理的需求。两种电池怎么共用一块板？顺着两颗零欧电阻，就能从原理图一路追到贴片清单。
+
+## 快速开始
+
+1. **看实际工程**　[浏览 R19 案例](examples/epd73-r19/README.md)，或[下载仓库](https://github.com/HXHakf/hardware-design-workflow/archive/refs/heads/main.zip)，解压后用浏览器打开 `examples/epd73-r19/explore.html`。切换 Web 和 TF，比较两面的供电走线，点图放大。无需登录或安装 EDA。
+2. **跑一次检查**　在仓库根目录执行 `python3 tools/check_pcb_entry.py`（Python 3.10+）。看到 `PASS` 表示工具能核对合成样板的 14 个脚号，并拦截缺失或变更的网表。[生成可拖动的布局预览](#离线体验)
+3. **做自己的板**　[安装所需技能](#安装与使用)，在支持 Agent Skills 的助手里打开仓库，发出上面的需求，换成你的产品、供电条件和交付目标。[整板与局部任务入口](AGENTS.md)
 
 ## 从需求到双层板
 
-以这块气压采集板为例，助手沿用同一份需求，遇到会改变电路、板框或成本的选择时再请你确认。
+[![U7 和 U11 的输出分别到 R130 和 R132，选装后接入 3V3_AON](examples/epd73-r19/images/power.webp)](examples/epd73-r19/README.md#两种装配方案)
 
-| 阶段 | 助手如何推进 | 你能看到的结果 |
+**Web 版装 R130，TF 版装 R132。** 两种版本共用 ESP32-S3，稳压支路按版本选装。把两颗电阻同时列入基础 BOM 很正常，但直接照单贴装就会把两路输出接在一起。
+
+| 阶段 | R19 中的设计决定 | 工程证据 |
 | --- | --- | --- |
-| 01 [明确需求](01-requirements/easyeda-hardware-requirements/README.md) | 确认 3.3 V 是否已经稳压，明确板框、接口和安装限制 | [需求样例](03-schematic/easyeda-schematic-orchestrator/examples/requirements.json)与待确认项 |
-| 02 [器件选型](02-part-selection/schematic-part-selection/README.md) | 核对 STM32 完整型号、BMP280 封装、外围器件和采购信息 | 选型表、立创编号和封装 |
-| 03 [绘制原理图](03-schematic/easyeda-schematic-orchestrator/README.md) | 连接电源、I²C 和 SWD，保存重开后[独立审图](03-schematic/easyeda-schematic-orchestrator/extras/schematic-verified-layout/README.md) | 可编辑原理图、网表和 BOM |
-| 04 [确认布局](04-pcb-html-preview/easyeda-pcb-preview/README.md) | 试排主控、传感器和接口，检查插拔空间与安装孔 | 可旋转、可试排的 2D / 3D 预览 |
-| 05 [布线与预检](05-pcb-layout/easyeda-pcb-layout/README.md) | 将选定布局写回目标板，按授权逐段布线，保存重开后检查整板和制造文件 | PCB 工程、原生 DRC 报告和打样资料 |
+| 01 [需求](01-requirements/easyeda-hardware-requirements/README.md) | 统一主控、板框和屏幕接口，区分电池与充电需求 | [两版对照](examples/epd73-r19/README.md#两种装配方案) |
+| 02 [选型](02-part-selection/schematic-part-selection/README.md) | Web 版用 U7 升降压，TF 版用 U11 降压 | [稳压与选装图](examples/epd73-r19/images/sheet-4.webp) |
+| 03 [原理图](03-schematic/easyeda-schematic-orchestrator/README.md) | 在五页图纸间追踪电源与信号，按网络[独立审图](03-schematic/easyeda-schematic-orchestrator/extras/schematic-verified-layout/README.md) | [五页原理图](examples/epd73-r19/README.md#原理图) |
+| 04 [布局](04-pcb-html-preview/easyeda-pcb-preview/README.md) | 核对屏幕连接器、TF 卡座和 USB-C 的位置与插拔方向 | [顶面与底面](examples/epd73-r19/README.md#pcb1) |
+| 05 [布线与制造](05-pcb-layout/easyeda-pcb-layout/README.md) | 逐段核对走线、焊盘、原生 DRC 和制造文件 | [实际预检结果](examples/epd73-r19/README.md#打样前复核) |
 
 ## 打样交付
 
-从保存、重开并核对过的同一版 PCB 导出资料。打开 [制造审阅页](05-pcb-layout/easyeda-pcb-layout/SKILL.md#打样前核对制造文件) `fab/review.html`，叠看顶底铜、丝印、阻焊、板框和钻孔，处理报告里的阻断项。
+**R19 当前停在制造复核。** 网表和 PCB 的 399 组脚号网络归属一致，原生 DRC 报告 0 项。顶层丝印仍需核实，两版贴片清单也要分别确认。案例里能看到检查通过的范围和剩余问题。
 
-- **裸板打样**　准备 Gerber 和钻孔文件，核对板框、孔位与层数。
-- **需要 SMT 贴片时**　再准备物料清单（BOM）和贴片坐标，核对位号、安装面、方向及不贴装器件。
-- **提交订单前**　你确认板厚、铜厚、表面处理、数量和板厂可制造性检查（DFM）结果，再亲自提交订单并付款。
-
-实际落图需要可写的嘉立创桌面会话。公开工具支持指定焊盘对的局部走线，整板需逐段完成并复核。样板到手后，还要上电验证传感器读数和调试接口。
-
-### 看看中间成果
-
-左图是气压采集板的原理图导出，右图用另一块合成样板演示布局交互。点击可查看大图。
-
-| [原生原理图 · STM32 + BMP280](03-schematic/easyeda-schematic-orchestrator/docs/images/stm32-bmp280-native.png) | [交互式 PCB 预览 · 合成样板](04-pcb-html-preview/easyeda-pcb-preview/assets/readme/pcb-preview.webp) |
-| :---: | :---: |
-| [<img src="03-schematic/easyeda-schematic-orchestrator/docs/images/stm32-bmp280-native.png" width="720" alt="嘉立创导出的 STM32 主控、BMP280 传感器、电源和调试接口图纸">](03-schematic/easyeda-schematic-orchestrator/docs/images/stm32-bmp280-native.png) | [<img src="04-pcb-html-preview/easyeda-pcb-preview/assets/readme/pcb-preview.webp" width="1100" alt="另一个示例的三维布局，可查看板框、安装孔和器件摆位">](04-pcb-html-preview/easyeda-pcb-preview/assets/readme/pcb-preview.webp) |
-
-### 核对 PCB 工具版本
-
-安装或更新后，在仓库根目录运行 `python3 tools/check_pcb_entry.py` 检查仓库脚本。要核对助手实际调用的安装目录，运行 `python3 tools/check_pcb_entry.py --skill "/实际路径/easyeda-pcb-layout"`。脚本用合成板核对 14 个引脚，确认原摆位无需移动，并检查缺少网表或网表摘要改变时写回计划会被拒绝。全程离线，不打开工程。
+- **裸板**　从同一版 PCB 导出 Gerber 和钻孔文件，打开[制造审阅页](05-pcb-layout/easyeda-pcb-layout/SKILL.md#打样前核对制造文件)检查板框、铜层、阻焊和丝印。
+- **SMT 贴片**　按版本核对 BOM、不贴装清单、器件方向和贴片坐标。整板写入依赖可写的桌面会话，局部走线按授权逐段完成并保存重开复核。
+- **下单和到板**　由你确认板厂 DFM、工艺和数量，再下单付款。样板到手后分别测试电源、USB 下载、读图和刷屏。
 
 ## 安装与使用
 

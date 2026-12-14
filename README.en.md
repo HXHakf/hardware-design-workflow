@@ -1,48 +1,42 @@
 <p align="center">
-  <a href="README.md">简体中文</a> · <strong>English</strong> &nbsp;·&nbsp; <a href="#from-brief-to-board">Workflow</a> · <a href="#prototype-handoff">Fabrication</a> · <a href="#installation">Install</a>
+  <a href="README.md">简体中文</a> · <strong>English</strong> · <a href="#quick-start">Quick start</a> · <a href="examples/epd73-r19/README.en.md">R19 case study</a> · <a href="#installation">Install</a>
 </p>
 
-![From one sentence to a PCB prototype · illustrative STM32 pressure sensor board](assets/readme/prototype-en.svg)
+[![From one brief to a PCB prototype · actual top-side routing of EPD7.3 R19](examples/epd73-r19/images/r19-en.webp)](examples/epd73-r19/README.en.md)
 
-**From one sentence to a PCB prototype.** An AI assistant takes your brief through schematic design, PCB layout and fabrication checks in EasyEDA Pro. It prepares the files for the board house. You make the key design decisions and place the order.
+**Turn a one-sentence brief into an editable schematic, PCB and fabrication files with AI agents and EasyEDA Pro.** Start from scratch or bring a BOM, schematic or existing board.
 
-> Design a two-layer 3.3 V STM32 board that reads a BMP280 over I²C, keeps SWD accessible and comes with the files I need to order prototypes.
+> Design a 7.3-inch e-paper frame with web uploads on a single Li-ion cell and offline TF card playback on four AAA cells, both on the same two-layer PCB.
 
-[Install the workflow](#installation), open this repository in an assistant that supports Agent Skills and send the prompt above. Have a BOM, schematic or PCB already? Attach it and start at the matching stage. You can also [try the layout preview offline](#try-the-pcb-preview-offline).
+This brief summarizes **EPD7.3 revision 19**, a board designed with this workflow. How do you use two different battery systems on the same PCB? Follow two zero-ohm links from the schematic to the assembly BOM.
+
+## Quick start
+
+1. **Explore the real design.** [Read the R19 case study](examples/epd73-r19/README.en.md) or [download the repository](https://github.com/HXHakf/hardware-design-workflow/archive/refs/heads/main.zip), unzip it and open `examples/epd73-r19/explore.html` in a browser. Compare Web and TF power routing on both layers. Click to zoom. No EDA installation or login required.
+2. **Run a check.** Run `python3 tools/check_pcb_entry.py` from the repository root with Python 3.10+. A `PASS` means the tools matched 14 pins on a synthetic fixture and rejected missing or changed netlists. [Try the interactive placement demo](#try-the-pcb-preview-offline).
+3. **Start your own board.** [Install the skills](#installation), open the checkout in an assistant supporting Agent Skills and adapt the brief to your product, power source and deliverables. [Entry points](AGENTS.md)
 
 ## From brief to board
 
-The assistant carries the brief across five stages and asks when a choice affects the circuit, mechanical fit or cost. Here is how the pressure sensor board progresses.
+[![U7 and U11 connect to the always-on rail through alternative links R130 and R132](examples/epd73-r19/images/power.webp)](examples/epd73-r19/README.en.md#build-options)
 
-| Stage | Work on the sensor board | Output |
+**Fit R130 for Web or R132 for TF.** Both builds use the same ESP32-S3. The base BOM lists both links. Populating both would tie the regulator outputs together.
+
+| Stage | Design choice | Evidence |
 | --- | --- | --- |
-| 01 [Requirements](01-requirements/easyeda-hardware-requirements/README.en.md) | Confirm a regulated 3.3 V input, board outline and mounting constraints | [Example brief](03-schematic/easyeda-schematic-orchestrator/examples/requirements.json) and open questions |
-| 02 [Parts](02-part-selection/schematic-part-selection/README.en.md) | Check the STM32 variant, BMP280 package, supporting parts and availability | Orderable parts, packages and LCSC IDs |
-| 03 [Schematic](03-schematic/easyeda-schematic-orchestrator/README.en.md) | Connect power, I²C and SWD, then reopen for [independent review](03-schematic/easyeda-schematic-orchestrator/extras/schematic-verified-layout/README.en.md) | Editable drawing, netlist and BOM |
-| 04 [Placement](04-pcb-html-preview/easyeda-pcb-preview/README.en.md) | Try component positions and check connector access and mounting holes | Interactive 2D and 3D preview |
-| 05 [Layout and preflight](05-pcb-layout/easyeda-pcb-layout/README.en.md) | Apply the chosen placement, route approved segments, save, reopen and check the board | PCB project, native DRC report and fabrication files |
+| 01 [Brief](01-requirements/easyeda-hardware-requirements/README.en.md) | Share the controller, outline and display interface. Separate power requirements. | [Build options](examples/epd73-r19/README.en.md#build-options) |
+| 02 [Parts](02-part-selection/schematic-part-selection/README.en.md) | Use U7 for buck-boost or U11 for buck conversion. | [Regulator schematic](examples/epd73-r19/images/sheet-4.webp) |
+| 03 [Schematic](03-schematic/easyeda-schematic-orchestrator/README.en.md) | Trace power and signals across sheets during [independent review](03-schematic/easyeda-schematic-orchestrator/extras/schematic-verified-layout/README.en.md). | [Five sheets](examples/epd73-r19/README.en.md#schematics) |
+| 04 [Placement](04-pcb-html-preview/easyeda-pcb-preview/README.en.md) | Check access to the display connectors, TF slot and USB-C port. | [Top and bottom](examples/epd73-r19/README.en.md#pcb1) |
+| 05 [Routing and fabrication](05-pcb-layout/easyeda-pcb-layout/README.en.md) | Verify tracks, pads, native DRC and manufacturing files. | [Preflight report](examples/epd73-r19/README.en.md#preflight) |
 
 ## Prototype handoff
 
-Export everything from the same saved, reopened and verified board revision. Use the [fabrication viewer](05-pcb-layout/easyeda-pcb-layout/SKILL.md#打样前核对制造文件) at `fab/review.html` to overlay copper, silkscreen, solder mask, outline and drills. Resolve any blocking findings.
+**R19 is still in manufacturing review.** All 399 pin assignments matched. Native DRC reported zero findings. Top silkscreen checks and separate assembly lists for each build remain open.
 
-- **Bare boards** — Prepare Gerbers and drill files. Check the outline, hole locations and layer count.
-- **SMT assembly** — Include the bill of materials and pick-and-place coordinates. Check designators, sides, rotations and parts to leave unpopulated.
-- **Before ordering** — Confirm thickness, copper weight, surface finish, quantity and the manufacturer's DFM results. You submit the order and handle payment.
-
-Editing requires a writable EasyEDA Pro desktop session. The public tools support local routing between specified pads. Complete the remaining routes and review the full board. Once prototypes arrive, verify sensor readings and debug access on hardware.
-
-### Design examples
-
-The schematic shows the pressure sensor circuit. The layout preview uses a separate synthetic board. Click either image to enlarge.
-
-| [Native schematic · STM32 + BMP280](03-schematic/easyeda-schematic-orchestrator/docs/images/stm32-bmp280-native.png) | [Interactive PCB preview · synthetic board](04-pcb-html-preview/easyeda-pcb-preview/assets/readme/pcb-preview.webp) |
-| :---: | :---: |
-| [<img src="03-schematic/easyeda-schematic-orchestrator/docs/images/stm32-bmp280-native.png" width="720" alt="Exported schematic with the MCU, sensor, power and debug connections">](03-schematic/easyeda-schematic-orchestrator/docs/images/stm32-bmp280-native.png) | [<img src="04-pcb-html-preview/easyeda-pcb-preview/assets/readme/pcb-preview.webp" width="1100" alt="A separate demo showing a board outline, a mounting hole and component placement in 3D">](04-pcb-html-preview/easyeda-pcb-preview/assets/readme/pcb-preview.webp) |
-
-### Check the PCB tools
-
-Run `python3 tools/check_pcb_entry.py` from the repository root to check the bundled scripts. To test the copy your assistant uses, run `python3 tools/check_pcb_entry.py --skill "/path/to/easyeda-pcb-layout"`. The offline check matches 14 pin assignments on a synthetic board, confirms zero moves for the original placement and checks that planning rejects missing or changed netlists. It never opens an EDA session.
+- **Bare board** — Export Gerbers and drills from one revision. Check outline, copper, mask and silkscreen in the [fabrication viewer](05-pcb-layout/easyeda-pcb-layout/SKILL.md#打样前核对制造文件).
+- **SMT assembly** — Verify each build's BOM, exclusions, orientations and placement data. Edits require a writable desktop session. Route approved segments, save and reopen for verification.
+- **Ordering and bring-up** — Confirm the manufacturer's DFM results, process and quantity before placing and paying for your order. Test power, USB programming, image loading and refresh on each build.
 
 ## Installation
 
