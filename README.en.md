@@ -23,6 +23,8 @@ This brief summarizes **EPD7.3 revision 19**, a board designed with this workflo
 2. **Run a check.** Run `python3 tools/check_pcb_entry.py` from the repository root with Python 3.10+. A `PASS` means the tools matched 14 pins on a synthetic fixture and rejected missing or changed netlists. [Try the interactive placement demo](#try-the-pcb-preview-offline).
 3. **Start your own board.** [Install the skills](#installation), open the checkout in an assistant supporting Agent Skills and adapt the brief to your product, power source and deliverables. [Entry points](AGENTS.md)
 
+**Choose where to stop in the brief.** Try “Keep the MCU, pick the supporting components and stop at fabrication preflight. Do not order boards.” The assistant researches the parts and flags decisions that affect your constraints. For a full board, the reviewed schematic and matching netlist carry over to PCB work. Ask for a proposal only to stop before drawing. [Part selection and local write scope](03-schematic/easyeda-schematic-orchestrator/references/design-contract.md) · [Routing batches](05-pcb-layout/easyeda-pcb-layout/README.en.md#plan-routing-offline)
+
 ## From brief to board
 
 [01 Requirements](#01-requirements) · [02 Parts](#02-parts) · [03 Schematic](#03-schematic) · [Design review](#design-review) · [04 Placement](#04-placement) · [05 Routing and fabrication](#05-routing-and-fabrication)
@@ -196,6 +198,20 @@ From the repository root, pass a two-layer board snapshot. The tool reports per-
 ```sh
 python3 tools/route_metrics.py "$RUN/board.json" EPD_SCLK SD_SCLK
 ```
+
+</details>
+
+<details>
+<summary>Try it offline · Split 12 nets into three batches</summary>
+
+Run this from the repository root. The synthetic fixture uses two clocks and ten data and control nets, independent of R19.
+
+```sh
+pcb=05-pcb-layout/easyeda-pcb-layout
+python3 "$pcb/scripts/design_gate.py" batches "$pcb/examples/synthetic-routing-brief.json"
+```
+
+Expect two clocks, then D0–D7, then RESET and BUSY. Each batch contains at most eight nets from a single tier. Check `pending` for missing board and review evidence. With `writes: false` the command only previews the plan. [Continue with the routing checks](05-pcb-layout/easyeda-pcb-layout/README.en.md#plan-routing-offline)
 
 </details>
 

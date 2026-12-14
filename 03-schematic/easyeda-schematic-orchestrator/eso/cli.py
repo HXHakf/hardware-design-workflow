@@ -12,6 +12,25 @@ from .requirements import contract_from, contract_summary, evaluate, merge_answe
 from .workflow import Workflow, validate_plan, VERIFICATION_CHECKS, VERIFICATION_FILES
 
 
+def protect_outputs(args):
+    """The CLI may write reports and previews, never overwrite a native project via an output argument."""
+    paths = [getattr(args, key, None) for key in ("out", "summary_out")]
+    if args.command == "contract":
+        paths[1] = paths[1] or Path(args.out).with_suffix(".md")
+    reserved = {".eprj3", ".esch2", ".epcb2", ".epro", ".epro2", ".eprj", ".esch", ".epcb"}
+    inputs = [Path(p) for p in (args.project_path, os.getenv("LCEDA_PROJECT_PATH")) if p]
+    if args.command == "contract":
+        inputs.extend(Path(p) for p in (args.requirements, args.target) if p)
+    for raw in paths:
+        if not raw:
+            continue
+        dest = Path(raw)
+        if (dest.suffix.lower() in reserved or dest.is_symlink() or dest.resolve().suffix.lower() in reserved
+                or dest.is_file() and (dest.stat().st_nlink > 1 or any(
+                    src.exists() and dest.samefile(src) for src in inputs))):
+            raise Refused("choose a separate output file, not an input, link or native EDA project")
+
+
 def main(argv=None):
     # Machine-readable JSON and Chinese summaries use UTF-8 on every platform.
     for stream in (sys.stdout, sys.stderr):
@@ -24,7 +43,7 @@ def main(argv=None):
     p.add_argument("--evidence", help="private raw CLI receipts directory")
     p.add_argument("--session", "--window", dest="window", help="exact official editor session ID")
     p.add_argument("--mode", choices=("online", "half_offline", "offline"), help="mode required in that editor session")
-    p.add_argument("--project-path", type=Path, help="authorized local .eprj3 copy")
+    p.add_argument("--project-path", type=Path, help="authorized local .eprj3 file")
     p.add_argument("--branch-uuid", help="official online branch UUID")
     p.add_argument("--material-store", help="private material cache directory; also ESO_MATERIAL_STORE")
     sub = p.add_subparsers(dest="command", required=True)
@@ -86,11 +105,12 @@ def main(argv=None):
     evidence.add_argument('--search-path', action='append', default=[])
     assess = sub.add_parser("assess", help="dynamic questions/defaults and electrical conflicts")
     assess.add_argument("requirements"); assess.add_argument("--out")
-    assess.add_argument("--for-execution", action="store_true", help="also require the authorized test project name")
+    assess.add_argument("--for-execution", action="store_true", help="also require the authorized project name")
     update = sub.add_parser("update", help="merge explicit answers; '帮我选' creates an agent selection task")
     update.add_argument("requirements"); update.add_argument("--answers", required=True); update.add_argument("--out", required=True)
     c = sub.add_parser("contract", help="generate a reviewable Design Contract; does not confirm it")
     c.add_argument("requirements"); c.add_argument("--target", help="exact project/document target JSON")
+    c.add_argument("--local-write-ref", help="existing decision reference for this local project/page; still requires confirmation")
     c.add_argument("--out", required=True)
     c.add_argument("--summary-out", help="Chinese review summary; defaults to the contract path with .md suffix")
     a = sub.add_parser("confirm", help="record a human's already-given confirmation of the exact hash")
@@ -161,6 +181,7 @@ def main(argv=None):
                        mode=args.mode, branch=args.branch_uuid, offline_binary=args.offline_planner)
 
     try:
+        protect_outputs(args)
         output = None
         if args.command == "doctor":
             from .doctor import doctor
@@ -222,7 +243,14 @@ def main(argv=None):
             output["next_action"] = assessment_action(output)
             dump(args.out, output["values"])
         elif args.command == "contract":
-            output = contract_from(load(args.requirements), load(args.target) if args.target else None)
+            binding = None
+            if args.local_write_ref is not None:
+                if (args.window or args.branch_uuid or args.mode not in ("offline", "half_offline")
+                        or not args.project_path or not args.project_path.is_file()
+                        or args.project_path.suffix.lower() != ".eprj3"):
+                    raise Refused("provide --mode and an exact local .eprj3 path, no window or online branch")
+                binding = dict(path=str(args.project_path.resolve(strict=True)), mode=args.mode, decision_ref=args.local_write_ref)
+            output = contract_from(load(args.requirements), load(args.target) if args.target else None, local_write=binding)
             summary = Path(args.summary_out) if args.summary_out else Path(args.out).with_suffix(".md")
             if summary.resolve() == Path(args.out).resolve():
                 raise Refused("contract summary must not overwrite the machine contract")

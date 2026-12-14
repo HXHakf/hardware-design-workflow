@@ -186,7 +186,8 @@ eso deliver --run-dir runs/selected --reviews runs/selected-reviews.json --itera
 | kind | 额外字段与通过条件 |
 |---|---|
 | attempt | candidate_id、run_dir、verification_sha256、reviews（path、sha256）。执行中断且未到验收时提供 execution_sha256（bundle.json 的文件摘要），保留原 journal |
-| extra-start | 首次完整通过后指定新 candidate_id，给本设计唯一的一轮额外比较 |
+| retain-qualified | 已到 qualified 且未开始额外比较。保留原 candidate_id，reason 取 fixed-layout、local-correction 或 no-actionable-improvement。summary 写清具体理由，工具重读同一轮原始证据 |
+| extra-start | 用户要求比较或存在实际改进机会时，首次完整通过后指定新 candidate_id 开始比较。已开始的比较按原流程完成 |
 | extra-result | candidate_id、outcome=evaluated、manifest 及 comparison 的 path/sha256。额外候选写入时同时提供其对应 attempt 字段 |
 | extra-result | 本次预算内没有可用布局时提供 outcome=search-exhausted、search_input 与原始 search_receipt 的 path/sha256 |
 | restored | 本轮候选已写入且未取代基线时，用同一基线 candidate_id、新受保护修订目录及对应 attempt 字段登记恢复结果 |
@@ -194,7 +195,7 @@ eso deliver --run-dir runs/selected --reviews runs/selected-reviews.json --itera
 
 每次验收和恢复在独立运行目录保留原始对象。保留基线的额外候选无需写入，若已改现场则从最近写入的
 运行用 `prepare --revision-of` 恢复基线源。重新保存、重开并取得当前独立审阅后，才可登记为已恢复。
-交付会重新核对额外轮的原证据，并读取当前精确原理图页。历史图纸与当前页有差异时返回 incomplete。
+用户明确要求对比或有尚未处理的图面问题时，不用 retain-qualified。交付会重新核对所选路径的原证据，并读取当前精确原理图页。历史图纸与当前页有差异时返回 incomplete。
 
 
 额外搜索无解只接受本轮 `extra-start` 之后的实际、有限预算 `sch lib-layout` 回执。

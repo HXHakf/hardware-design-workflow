@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import xml.etree.ElementTree as ET
 
@@ -53,6 +54,16 @@ def prepare_svg(source):
     return ET.tostring(root, encoding="unicode")
 
 
+def _isolated_mac_home():
+    if sys.platform != "darwin":
+        return False
+    import pwd
+
+    login_home = Path(pwd.getpwuid(os.getuid()).pw_dir).resolve()
+    return any(Path(value).resolve() != login_home
+               for key in ("HOME", "CFFIXED_USER_HOME") if (value := os.environ.get(key)))
+
+
 def find_browser():
     explicit = os.environ.get("ESO_BROWSER")
     if explicit:
@@ -73,7 +84,12 @@ def find_browser():
         found = shutil.which(name)
         if found:
             candidates.append(Path(found))
+    # Edge also consults macOS outside Chromium's mock keychain. Never send
+    # an isolated test HOME back to the user's real login keychain.
+    isolated = _isolated_mac_home()
     for candidate in candidates:
+        if isolated and candidate.name.lower() in ("microsoft edge", "msedge", "msedge.exe"):
+            continue
         if candidate.is_file():
             return str(candidate)
     raise ValueError(
@@ -148,6 +164,7 @@ def measure(svg_path, transform, browser=None):
                 "--no-first-run",
                 "--no-default-browser-check",
                 "--disable-background-networking",
+                *(["--use-mock-keychain", "--disable-sync"] if _isolated_mac_home() else []),
                 "--dump-dom",
                 "--virtual-time-budget=2500",
                 "--user-data-dir=" + str(work / "profile"),

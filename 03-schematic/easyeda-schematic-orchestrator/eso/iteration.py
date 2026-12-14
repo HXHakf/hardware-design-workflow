@@ -262,6 +262,21 @@ def _finish_extra(event, state):
     return 'restoring', 'extra candidate was written; restore the retained qualified source'
 
 
+def _retain_qualified(event, state):
+    """Keep the verified drawing when there is no useful alternative to test."""
+    selected = state["first_qualified"]
+    if (event.get("reason") not in ("fixed-layout", "local-correction", "no-actionable-improvement")
+            or event.get("candidate_id") != selected["id"] or state.get("extra") is not None
+            or not selected["qualified"] or state["best"] != selected
+            or event.get("summary", "").strip() in ("", "retain-qualified", "unknown", "待定")):
+        raise Refused("retaining requires a concrete reason and the original independently qualified candidate")
+    # Recheck the same attempt and evidence, not only the summary fields.
+    attempts = [row["resolved_payload"] for row in state["events"] if row["payload"]["kind"] == "attempt"]
+    if not attempts or _observe_candidate(attempts[-1], state) != selected:
+        raise Refused("retained attempt is no longer qualified")
+    return "complete", event["summary"]
+
+
 def _transition(event, state):
     phase = state['state']
     kind = event['kind']
@@ -275,6 +290,8 @@ def _transition(event, state):
             state['first_qualified'] = state['best'] = candidate
             return 'qualified', None
         return 'designing', 'candidate requires correction'
+    if kind == "retain-qualified" and phase == "qualified":
+        return _retain_qualified(event, state)
     if kind == 'extra-start' and phase == 'qualified':
         if event['candidate_id'] in {row['id'] for row in state['candidates']}:
             raise Refused('extra round requires a new candidate ID')
@@ -360,25 +377,36 @@ def current_iteration(root, run_dir, reviews_path, adapter, report):
     """Require the retained attempt to still be the same drawing in the editor."""
     state = iteration_status(root)
     selected = state['best']
-    if state['state'] != 'complete' or not state['extra'].get('finished_by'):
-        raise Refused('complete one extra comparison after the first fully qualified attempt')
+    retained = (state["events"][-1]["resolved_payload"] if state["events"] and
+                state["events"][-1]["payload"]["kind"] == "retain-qualified" else None)
+    if state["state"] != "complete" or (not retained and not (state.get("extra") or {}).get("finished_by")):
+        raise Refused('complete one extra comparison or record why retaining the qualified drawing is appropriate')
     if (str(Path(run_dir).resolve()) != selected['run_dir'] or report.get('attempt') != selected['attempt']
             or report.get('snapshot_sha256') != selected['snapshot_sha256']
             or file_digest(reviews_path) != selected['reviews_sha256']
             or digest(load(Path(run_dir) / 'contract.json')) != state['contract_sha256']):
         raise Refused('delivery differs from the selected iteration attempt')
-    extra_event = next((item['resolved_payload'] for item in state['events']
-                       if item['payload']['id'] == state['extra']['finished_by']), None)
-    if extra_event is None or extra_event.get('kind') != 'extra-result':
-        raise Refused('iteration is missing its recorded extra comparison')
-    if extra_event['outcome'] == 'search-exhausted':
-        _search_exhausted(extra_event, state)
+    if retained:
+        if state.get("stop_reason") != retained["summary"]:
+            raise Refused("retention reason differs from the recorded event")
+        if any(entry["payload"]["kind"] in ("extra-start", "extra-result", "restored")
+               for entry in state["events"]):
+            raise Refused("cannot retain the baseline after starting a comparison")
+        _retain_qualified(retained, state)
     else:
-        _comparison(extra_event, dict(state, best=state['first_qualified']))
+        extra_event = next((item['resolved_payload'] for item in state['events']
+                           if item['payload']['id'] == state['extra']['finished_by']), None)
+        if extra_event is None or extra_event.get('kind') != 'extra-result':
+            raise Refused('iteration is missing its recorded extra comparison')
+        if extra_event['outcome'] == 'search-exhausted':
+            _search_exhausted(extra_event, state)
+        else:
+            _comparison(extra_event, dict(state, best=state['first_qualified']))
     fresh = adapter.snapshot(state['target'])
     if (snapshot_fingerprint(fresh) != selected['snapshot_fingerprint']
             or snapshot_fingerprint(load(check_attempt(run_dir, report) / 'final-snapshot.json')) != selected['snapshot_fingerprint']):
         raise Refused('current schematic differs from the selected saved drawing; restore or reverify')
     return {'state': 'complete', 'attempt': selected['attempt'], 'candidate_id': selected['id'],
+            'comparison': retained['reason'] if retained else 'evaluated-or-exhausted',
             'stop_reason': state['stop_reason'], 'fresh_readback': True,
             'snapshot_fingerprint': snapshot_fingerprint(fresh)}

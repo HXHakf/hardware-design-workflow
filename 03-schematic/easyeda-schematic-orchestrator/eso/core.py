@@ -76,8 +76,34 @@ def validate(data, schema):
     return data
 
 
+def check_scope(contract):
+    """Keep target approval separate from discovery, design, and live write authority."""
+    target = contract.get("target")
+    if not target:
+        return  # Unbound drafts cannot enter stage or prepare.
+    name = target["project_name"]
+    if name != contract["requirements"].get("target_project") or any(
+            not value.strip() or value != value.strip()
+            for value in (name, target["project_uuid"], target["document_uuid"])):
+        raise Refused("target identity differs from the design")
+    if contract["scope"] == "approved-local-page":
+        binding = target["local_write"]
+        if (contract["design_evidence"].get("policy_version") != 1
+                or not Path(binding["path"]).is_absolute()
+                or Path(binding["path"]).suffix.lower() != ".eprj3"
+                or not decision_reference(binding["decision_ref"])):
+            raise Refused("local writing requires a reviewed design, exact file and prior decision reference")
+
+
+def decision_reference(value):
+    """Require a locator, not conversational assent. The human reply is checked by the host."""
+    import re
+    return bool(re.fullmatch(r"(?:[A-Za-z][A-Za-z0-9_.+-]*:\S+|msg_[0-9a-zA-Z_-]+|/[^\r\n]+)", value))
+
+
 def confirm(contract, supplied_hash, actor):
     validate(contract, "contract")
+    check_scope(contract)
     from .knowledge import check_contract_knowledge
     check_contract_knowledge(contract)
     from .design_review import validate_design_evidence
@@ -90,10 +116,13 @@ def confirm(contract, supplied_hash, actor):
 
 def check_confirmation(contract, approval, *, evidence_root=None):
     validate(contract, "contract")
+    check_scope(contract)
     from .knowledge import check_contract_knowledge
     check_contract_knowledge(contract, evidence_root=evidence_root)
     from .design_review import validate_design_evidence
     validate_design_evidence(contract, search_paths=(evidence_root,) if evidence_root else ())
     validate(approval, "approval")
+    if not approval["actor"].strip():
+        raise Refused("missing confirmation actor")
     if approval["contract_sha256"] != digest(contract):
         raise Refused("contract changed or was not confirmed; review the new contract")

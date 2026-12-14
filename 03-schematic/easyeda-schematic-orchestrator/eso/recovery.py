@@ -101,6 +101,8 @@ def _recover_stage_locked(adapter, source_dir, output_dir):
     target = contract['target']
     if state.get('target') != target:
         raise Refused('staging target differs from confirmed contract')
+    if contract.get("scope") == "approved-local-page":
+        adapter.bind_reviewed_target(contract, approval)
     for name, value in (('contract', contract), ('plan', plan), ('bindings', bindings)):
         if state.get(name + '_sha256') != digest(value):
             raise Refused('staging input changed: ' + name)

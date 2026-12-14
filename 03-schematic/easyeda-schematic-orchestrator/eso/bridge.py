@@ -282,6 +282,8 @@ class DesignBridge:
         if (self.root / 'stage.json').exists(): raise Refused('placement already started; inspect actual state before retrying')
         target = contract.get('target')
         if not target: raise Refused('placement requires an exact approved target')
+        if contract.get("scope") == "approved-local-page":
+            self.adapter.bind_reviewed_target(contract, approval)
         from .design_review import pin_design_evidence
         design_artifacts = pin_design_evidence(contract, self.root)
         ir = bind_plan(plan, bindings, target)

@@ -1,6 +1,6 @@
 """Cross-process locks for one schematic target, released by the operating system."""
 import os
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
 from pathlib import Path
 from .core import Refused, digest
 
@@ -46,5 +46,11 @@ def target_lock(target):
         raise Refused('target lock requires exact project and document')
     directory = Path(os.environ.get('ESO_LOCK_DIR', Path.home() / '.local/share/eso/locks'))
     key = digest([target['project_uuid'], target['document_uuid']])
-    with file_lock(directory / (key + '.lock'), busy_message='target is busy in another ESO operation'):
+    with ExitStack() as locks:
+        binding = target.get('local_write')
+        if binding:
+            project_key = digest(['local-project', str(Path(binding['path']).resolve())])
+            locks.enter_context(file_lock(directory / (project_key + '.lock'),
+                                          busy_message='local project is busy in another ESO operation'))
+        locks.enter_context(file_lock(directory / (key + '.lock'), busy_message='target is busy in another ESO operation'))
         yield

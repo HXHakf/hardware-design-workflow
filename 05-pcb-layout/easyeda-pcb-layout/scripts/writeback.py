@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -108,6 +109,64 @@ def copper_nets(board):
     return result
 
 
+def separated_tracks(board, comp, move):
+    """Prove a conservative separation from *all* copper, or keep the original refusal.
+
+    Only a complete, local, straight-track-only board is eligible. Test a closed
+    envelope covering both component poses and every pad; include line widths,
+    measured rule spacing and readback quantisation. Even the opposite side must
+    be clear. This test cannot prove an electrical connection or replace DRC.
+    """
+    cap, copper, rules = board["capture"], board["copper"], board.get("rules") or {}
+    if (cap.get("backend") != "lceda-pro" or cap.get("mode") not in ("offline", "half_offline")
+            or cap.get("identityVerified") is not True or cap.get("consistency") != "document-source-before-after"
+            or not isinstance(cap.get("projectPath"), str) or not Path(cap["projectPath"]).is_absolute()
+            or Path(cap["projectPath"]).suffix.lower() != ".eprj3"
+            or not isinstance(cap.get("sourceBodySha256"),str)
+            or not re.fullmatch(r"[0-9a-fA-F]{64}", cap["sourceBodySha256"])
+            or board.get("partial") != [] or board.get("standalonePads") != []
+            or board.get("otherPolylines") != [] or board.get("copperLayers") != 2
+            or any(copper.get(k) != [] for k in ("arcs", "vias", "pours", "poured", "fills"))
+            or not copper["lines"] or board.get("routedLines") != len(copper["lines"])
+            or rules.get("source") != "live" or rules.get("netRules") != []):
+        return False
+    spacing = (rules.get("spacingMil") or {}).get("SMD Pad|Track")
+    if type(spacing) not in (int, float) or not math.isfinite(spacing) or spacing <= 0:
+        return False
+    if not comp["pads"] or comp.get("padFailures") or comp.get("captureErrors"):
+        return False
+    # Enclose each pad by its circumscribed circle. This also bounds a
+    # rotated rectangle without relying on the editor's orientation convention.
+    origin, destination = center(comp), move["centerMil"]
+    boxes = [comp["bbox"], transformed_box(comp, origin, destination, move["quarterTurns"])]
+    for pad in comp["pads"]:
+        shape = pad.get("shape")
+        if (pad.get("layer") != comp["layer"] or pad.get("hole") or pad.get("specialPad")
+                or pad.get("specialPadPresent") is not False
+                or any((pad.get("availability") or {}).get(k) != "available" for k in ("specialPad", "hole"))
+                or not isinstance(shape, list) or len(shape) < 3 or shape[0] not in ("RECT", "OVAL", "ELLIPSE")):
+            return False
+        sizes = [number(v) for v in (*shape[1:3], pad.get("width"), pad.get("height"))]
+        if min(sizes) <= 0:
+            return False
+        r = max(math.hypot(*sizes[:2]), math.hypot(*sizes[2:])) / 2 + MOVED_PAD_XY_TOL_MIL
+        for x, y in (point(pad), rotate_point(point(pad), origin, destination, move["quarterTurns"])):
+            boxes.append(dict(minX=x-r, minY=y-r, maxX=x+r, maxY=y+r))
+    x0, y0 = (min(number(b["min"+k]) for b in boxes) for k in "XY")
+    x1, y1 = (max(number(b["max"+k]) for b in boxes) for k in "XY")
+    for line in indexed(copper["lines"], "primitiveId").values():
+        if line.get("layer") not in (1, 2):
+            return False
+        ax, ay, bx, by, w = (number(line.get(k)) for k in ("startX", "startY", "endX", "endY", "lineWidth"))
+        if w <= 0 or (ax, ay) == (bx, by):
+            return False
+        gap = spacing + w / 2 + TOL_MIL
+        if not (max(ax, bx)+gap < x0 or min(ax, bx)-gap > x1 or
+                max(ay, by)+gap < y0 or min(ay, by)-gap > y1):
+            return False
+    return True
+
+
 def project_targets(board, project, candidate, *, netlist=None):
     trusted = project_from_dump(board, project["easyeda"].get("constraints", {}))
     if netlist is not None:
@@ -166,7 +225,10 @@ def project_targets(board, project, candidate, *, netlist=None):
         for move in moves:
             comp = native[move["ref"]]
             attached = {p["net"] for p in comp["pads"]} & nets
-            require(not attached, f"{move['ref']}: existing copper on pad nets {sorted(attached)}")
+            if attached:
+                require(separated_tracks(board, comp, move),
+                        f"{move['ref']}: existing copper on pad nets {sorted(attached)}; cannot prove separation")
+                move["disjointTrackNets"] = sorted(attached)
     return ordered_moves(trusted, targets, moves)
 
 
@@ -344,6 +406,13 @@ class Live:
         receipt = modify_component(self.editor, before, move["patch"], self.board["capture"]["sourceBodySha256"])
         self.record("modify", receipt)
 
+    def check_drc(self, label):
+        from official_eda.pcb import check_drc
+        # Keep both the official reply and normalized findings in the journal.
+        # Only the parsed review has passed / total, never the outer envelope.
+        receipt = self.record(label, check_drc(self.editor))
+        return receipt["review"]
+
     def save_reload(self):
         if not self.mutation_attempted:
             return
@@ -362,7 +431,16 @@ def apply_live(board, project, candidate, target, live, *, netlist=None):
     observed = live.capture(board, "baseline")
     require(observed["capture"].get("tabId") == board["capture"].get("tabId"), "baseline tab changed")
     check_readback(board, observed, completed)
+    extra_drc = any("disjointTrackNets" in move for move in moves)
+
+    def require_clean(label):
+        if extra_drc:
+            result = live.check_drc(label)
+            require(result.get("passed") is True and type(result.get("total")) is int and result["total"] == 0,
+                    f"{label}: disjoint-track placement requires a complete clean native DRC")
+
     try:
+        require_clean("drc-baseline")
         for move in moves:
             # The previous capture verified every identity, lock, pad, board and
             # copper inventory. The CLI additionally pins the mutation to doc.
@@ -370,10 +448,12 @@ def apply_live(board, project, candidate, target, live, *, netlist=None):
             completed[move["ref"]] = move
             observed = live.capture(board, "after-modify")
             check_readback(board, observed, completed)
+        require_clean("drc-before-save")
         live.save_reload()
         final = live.capture(board, "after-reload")
         live.guard(final)
         result = check_readback(board, final, completed)
+        require_clean("drc-after-reload")
     except (ValueError, KeyError, TypeError, OSError) as exc:
         # No retry/save/navigation after an uncertain result. A fresh, read-only
         # capture, if available, records the observed intermediate state; it is

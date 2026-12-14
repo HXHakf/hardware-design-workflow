@@ -7,14 +7,14 @@
 
 ## 进入条件
 
-- 用户要求真实绘图，已确认当前 Contract；目标为明确绑定 UUID 的 ESO-TEST-* 空白原理图页。
+- 用户要求真实绘图，已确认当前 Contract；目标为明确绑定 UUID 的本地测试空白页，或按[本地页授权](design-contract.md#本地页授权)绑定的本地空白页。
 - 计划已经 validate-plan；逐位号 bindings 包含 libraryUuid、deviceUuid、verified_model、expected_name、evidence。
 - verified_model 是计划中的 query；expected_name 是已经人工/Agent 核实的真实库名称。
 - stage 再用 lib device get 查验名称和库身份，不把第一个检索结果当作绑定。
 
 ## 调用链
 
-放置测量结束后由宿主完成候选审查、编译及实测 scene。保存重开通过后，宿主继续独立审图和额外一轮候选比较，再调用交付命令。
+放置测量结束后由宿主完成候选审查、编译及实测 scene。保存重开通过后，宿主独立审图，按需比较或记录沿用合格版的理由，再调用交付命令。
 
 ```bash
 eso stage --contract contract.json --approval approval.json --plan plan.json \

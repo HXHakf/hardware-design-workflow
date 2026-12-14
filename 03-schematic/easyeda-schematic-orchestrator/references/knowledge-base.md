@@ -78,7 +78,7 @@ eso validate-plan runs/plan.json --contract runs/contract.json
 
 `kb-search` 返回唯一主题、变体条件、所需参数/缺项和来源定位。候选主题可以检索，但不会通过自动生成检查。`kb-check` 检查来源、别名、资产、主题、规则引用是否重复或悬空。`assess` 的 `ready` 必须由调用者检查，沿用原 CLI 的退出码习惯。
 
-生成草稿不会创建 approval。实际执行前阅读中文确认页，补入获准空白测试工程的 `target_project` 与 target 文件，重新生成 contract。取得对该版本的明确确认后，沿用既有 `confirm → stage → collect → prepare → execute → verify → deliver`。不自动清理当前页面，不自动选第一个在线工程。
+生成草稿不会创建 approval。实际执行前阅读中文确认页，补入[获准本地空白页](design-contract.md#本地页授权)对应的 `target_project` 与 target 文件，重新生成 contract。取得对该版本的明确确认后，沿用既有 `confirm → stage → collect → prepare → execute → verify → deliver`。不自动清理当前页面，不自动选第一个在线工程。
 
 知识卡、来源表、输入条件、资料内容或库绑定变化会使知识证据不再匹配。`confirm`、`stage`、`collect`、`prepare`、`execute`、`verify` 和 `deliver` 的相关校验会重新检查资料。生成的 plan 和 bindings 需要按新 contract 重建，不直接修改自动生成计划来绕过核验。
 

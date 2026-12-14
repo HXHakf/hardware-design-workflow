@@ -192,6 +192,8 @@ def _check_bounded_intent(requirements, design):
     _require(expected == design['electrical_intent'], 'reviewed intent differs from bounded knowledge/composition topology')
 
 def _check_design(design, requirements, search_paths, pinned_paths=()):
+    from .requirements import CHOOSABLE, _delegated
+    _require(not requirements.get("selection_requests"), "unresolved device selection remains")
     _require(isinstance(design, dict) and type(design.get('policy_version')) is int and design['policy_version'] == 1, 'design policy_version required')
     _require(not requirements.get('unresolved'), 'unresolved user decisions remain')
     _require(design.get('requirements_sha256') == requirements_digest(requirements), 'requirements changed; repeat affected analysis')
@@ -231,6 +233,8 @@ def _check_design(design, requirements, search_paths, pinned_paths=()):
     selected = set()
     for row in _rows(design.get('selections'), 'selections'):
         _require(_text(row.get('role')) and _text(row.get('model')) and _text(row.get('package')), 'selection role/model/package required')
+        _require(not _delegated(row["model"]) and not _delegated(row["package"]),
+                 "a delegated choice cannot identify a component or package")
         _references(row, sources)
         _require(_text(row.get('pinout_section')) and _text(row.get('application_section')), 'selection pinout/application locator required')
         own = row.get('component_ids')
@@ -243,6 +247,12 @@ def _check_design(design, requirements, search_paths, pinned_paths=()):
             if component['id'] in own:
                 _require(component['query'] == row['model'], 'intent model differs from selection')
     _require(selected == ids, 'selection missing necessary peripheral/component')
+    for field in sorted(CHOOSABLE):
+        requested = requirements.get(field)
+        if requested is not None:
+            _require(_text(requested) and not _delegated(requested) and any(
+                requested.strip().casefold() == s["model"].strip().casefold() for s in design["selections"]),
+                f"selected models do not contain the requested {field}; check the exact orderable part")
     _check_assembly(design, sources)
     for row in _rows(design.get('required_parts'), 'required_parts'):
         own = row.get('component_ids', [])

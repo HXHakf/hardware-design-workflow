@@ -102,7 +102,7 @@ Windows 将上述 Python 换为 `.local\share\easyeda-schematic-orchestrator\ven
 分类 → 每轮最多三问/选型 → 重算默认 → 中文 Design Contract → 用户确认 → 完整 plan 与真实库绑定。
 用户只要方案或正在安装/开发工作流时，可停留离线，不追问测试工程。
 
-实际绘图使用明确授权的本地 `ESO-TEST-*` 文件夹工程和空白原理图页。用 `eso discover --out ...` 记录官方 CLI 和会话，`eso --mode half_offline --project-path ... doctor --live --target ...` 核对该页的完整观测和本地编译兼容性。命令、模式和分支参数见[官方 CLI 迁移复验](../../../docs/official-cli-verification.md)。
+实际绘图使用明确授权的本地 `ESO-TEST-*` 文件夹工程空白页或[绑定授权的本地空白页](../references/design-contract.md#本地页授权)。用 `eso discover --out ...` 记录官方 CLI 和会话，`eso --mode half_offline --project-path ... doctor --live --target ...` 核对该页的完整观测和本地编译兼容性。命令、模式和分支参数见[官方 CLI 迁移复验](../../../docs/official-cli-verification.md)。
 
 完整入口、参数、测量与重放约束见 [README](../README.md)、[工作流](WORKFLOW.md) 和
 [测量衔接](../references/measurement-bridge.md)。内置 MCU／传感器参考包含 STM32F103C8T6 最小系统与 BMP280，

@@ -43,7 +43,7 @@ Use the schematic environment from the installation guide below.
 | Get manufacturer datasheets and review reference circuits | Bind library entries, place components, and connect them | Save, reopen, and keep pin-by-pin readback evidence |
 | Propose a design and an acceptance scope for approval | Compare layouts and run the implemented parameter checks | Resume interrupted work by restoring missing parts and measured text geometry |
 
-Live edits in EasyEDA Pro are limited to designated blank `ESO-TEST-*` pages and the instances created for the current run. You can install the workflow, search the knowledge base, and try the offline tools before choosing parts or operating conditions for a particular project.
+Automatic writes start on a blank local `ESO-TEST-*` page or a [specifically authorized local page](references/design-contract.md#本地页授权). Further writes require proof that the affected objects belong to this run. You can install the workflow, search the knowledge base, and try the offline tools before choosing parts or operating conditions for a particular project.
 
 ```mermaid
 flowchart LR
@@ -129,7 +129,7 @@ eso kb-search '三极管低侧驱动'
 Requirements and parts → Manufacturer references and circuit review → Knowledge cards and parameter checks
     → Design Contract in Chinese → Circuit plan and library binding
     → stage --collect for placement, measurement, and layout → prepare / dry-run
-    → execute --verify for writing, saving, reopening, and readback → Independent review and layout comparison → deliver
+    → execute --verify for writing, saving, reopening, and readback → Independent review and candidate selection → deliver
 ```
 
 </details>
@@ -141,6 +141,8 @@ You can start with a part number and a requirement. The host AI locates missing 
 Use the selected module's official application circuit as the design baseline. For a finished module, check the module manufacturer's interface, onboard components, and schematic before consulting the underlying chip documentation. When changing passive components, interfaces, enables, protection, or supporting circuitry, record the reason and the source drawing. The knowledge cards cover general design methods. Check model-specific values against the manufacturer documentation. [Input and reference circuit guide (Chinese)](references/input-and-questions.md#官方手册与应用电路)
 
 ### Approval and execution
+
+Delegate supporting parts while keeping unresolved roles in the checklist. If a sensor still needs selection, the host must look up a real part number. To keep an independently reviewed layout, record the reason and revalidate the same evidence. An explicitly requested comparison still runs. [Iteration records](references/workflow-assistance.md)
 
 The host resolves missing documentation and paths it can look up, then asks up to three questions per round about decisions you need to make. Before drawing, it creates a Chinese Design Contract with the function, part numbers, operating conditions, evidence, assumptions, target page, and acceptance scope. Approve the specific version before execution. Changes to the circuit or target require fresh checks and approval.
 

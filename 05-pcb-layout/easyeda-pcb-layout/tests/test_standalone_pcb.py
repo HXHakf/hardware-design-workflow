@@ -34,6 +34,18 @@ class StandalonePCB(unittest.TestCase):
             self.assertEqual(Path(run("-c", code, cwd=installed / "scripts").strip()),
                              installed.resolve() / "official_eda" / "session.py")
 
+            # A fresh install can plan offline without EDA or any approval.
+            gate = installed / "scripts/design_gate.py"
+            brief = installed / "examples/synthetic-routing-brief.json"
+            initial = brief.read_bytes()
+            plan = json.loads(run(gate, "batches", brief))
+            self.assertEqual([len(b["nets"]) for b in plan["batches"]], [2, 8, 2])
+            self.assertTrue(plan["pending"])
+            self.assertIs(plan["writes"], False)
+            self.assertEqual(brief.read_bytes(), initial)
+            self.assertIn("gate", run(installed / "scripts/route_lint.py", "--help"))
+            self.assertIn("FR-4", run(installed / "scripts/fab_rules.py", "show"))
+
             # The second PCB page must also work from the installed Skill alone.
             verifier = root / "verifier.html"
             run(installed / "scripts/epro_to_verifier.py",

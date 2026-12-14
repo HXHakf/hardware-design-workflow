@@ -12,7 +12,7 @@ from official_eda.schematic import check_drc, device_identity, export_schematic,
 from official_eda.session import Editor, LCEDA, Target, document_uuid, file_sha256
 
 from .adapter import EasyEDA as OfflinePlanner
-from .core import Refused, load
+from .core import Refused, digest, load
 from .official_checks import bridge, connectivity, geometry, parts, structure, wire_trees
 
 
@@ -28,6 +28,7 @@ class OfficialSchematic:
         self.offline_binary = offline_binary
         self.editors = {}
         self.saved = {}
+        self._reviewed_target = None
         atexit.register(self.client.close_remaining)
 
     def planner(self):
@@ -38,14 +39,57 @@ class OfficialSchematic:
         return {"version": self.client.version(), "bridge": self.client.doctor(),
                 "sessions": self.client.sessions(), "level": "official-read-only-discovery"}
 
+    def bind_reviewed_target(self, contract, approval, *, evidence_root=None):
+        """Enable this adapter for exactly one confirmed local target, never a general editor."""
+        from .core import check_confirmation
+        self._reviewed_target = None
+        check_confirmation(contract, approval, evidence_root=evidence_root)
+        if contract.get("scope") != "approved-local-page":
+            raise Refused("expected explicit local project binding")
+        self._check_local(contract["target"])
+        self._reviewed_target = digest(contract["target"])
+
+    def _check_local(self, target):
+        local = target.get("local_write") if isinstance(target, dict) else None
+        if (not isinstance(local, dict) or self.mode not in ("offline", "half_offline")
+                or local.get("mode") != self.mode or self.window or self.branch or not self.project_path):
+            raise Refused("use the exact confirmed local file and mode in an owned hidden session")
+        path = Path(self.project_path).resolve(strict=True)
+        if not path.is_file() or path.suffix.lower() != ".eprj3" or local.get("path") != str(path):
+            raise Refused("local project path differs from the approved target")
+
+    def _check_write(self, target):
+        if not isinstance(target, dict):
+            raise Refused("require an explicit project and page")
+        if "local_write" in target:
+            self._check_local(target)
+            if self._reviewed_target != digest(target):
+                raise Refused("missing confirmed local target for this operation")
+        elif not re.fullmatch(r"ESO-TEST-[A-Za-z0-9_-]+", target.get("project_name", "")):
+            raise Refused("use a confirmed local page or a dedicated ESO-TEST-* project")
+
     def editor(self, target, *, mutation=False):
         if not self.mode or not target:
             raise Refused("Use explicit --mode and target project/document identities")
         if mutation and (not self.project_path or self.window or self.mode == "online"):
-            raise Refused("Schematic writes need a new hidden session on the authorized .eprj3 test copy")
+            raise Refused("Schematic writes need a new hidden session on the authorized local .eprj3")
+        if mutation:
+            self._check_write(target)
+        elif "local_write" in target:
+            self._check_local(target)
         project, doc = target["project_uuid"], target["document_uuid"]
         key = (project, doc)
+        if key in self.editors:
+            pin = self.editors[key].target
+            if pin.project_name != target.get("project_name") or ("local_write" in target and
+                    (str(pin.project_path) != target["local_write"]["path"] or pin.mode != self.mode)):
+                raise Refused("cached editor binding changed")
         if key not in self.editors:
+            if "local_write" in target:
+                path = Path(target["local_write"]["path"])
+                if any(row.get("status") == "alive" and row.get("path") and
+                       Path(row["path"]).resolve() == path for row in self.client.sessions()):
+                    raise Refused("local project is already open; verify and release the other editor first")
             session = self.window or (self.client.open_hidden(self.project_path) if self.project_path else None)
             pin = Target(session, self.mode, project, doc, "schematic", self.project_path, self.branch,
                          target.get("project_name"))
@@ -56,8 +100,10 @@ class OfficialSchematic:
         return self.editors[key]
 
     def guard(self, target):
-        if not isinstance(target, dict) or not re.fullmatch(r"ESO-TEST-[A-Za-z0-9_-]+", target.get("project_name", "")):
-            raise Refused("Schematic workflow writes are limited to explicit ESO-TEST-* projects")
+        if isinstance(target, dict) and "local_write" in target:
+            self._check_local(target)
+        else:
+            self._check_write(target)
         context = self.editor(target).context()
         return self.envelope(context, {"uuid": context["documentUuid"], "documentType": "schematic"})
 

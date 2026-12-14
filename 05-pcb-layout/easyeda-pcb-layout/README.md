@@ -39,6 +39,18 @@
 python3 -m unittest discover -s tests -p test_pcb_layout_writeback.py -k off_center_top_quarter_turn
 ```
 
+## 离线规划布线
+
+从本目录执行。先排两条时钟线，再排 8 条数据线，最后安排两条控制线。这个合成样例没有审批记录，命令会列出待补项。
+
+```sh
+python3 scripts/design_gate.py batches examples/synthetic-routing-brief.json
+```
+
+真实任务按[方案核对与分批](references/19-design-gate.md)核实决定来源和当前版本，再用[逐段检查](references/16-routing-constraints.md)核对本批范围、线宽、折角与过孔。证据变化后重新核对。工具输出不能直接用作写入许可。额外的铜皮、KiCad 和出图工具可用 `uv run --with-requirements requirements-routing.txt python scripts/finish_lint.py --help` 试用。
+
+本地双层直线板上，同网远处的走线不一定影响摆位。工具只有在快照、规则和几何完整，能确认所有走线都远离移动范围时才允许例外。移动前、保存前和重开后都须通过原生 DRC。此路径只做过离线验证。
+
 ## 上机时能交付什么
 
 | 用户确认的任务 | 可检查的交付物 |

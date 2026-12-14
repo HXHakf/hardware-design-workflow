@@ -12,7 +12,7 @@ PROMPTS = {
     'input_voltage_v': '输入电压是多少 V？',
     'power_source': '输入来自稳压电源、USB 还是电池？',
     'logic_voltage_v': 'MCU/传感器的逻辑电源是多少 V？',
-    'target_project': '获准写入的可丢弃测试工程名称是什么？',
+    'target_project': '要画在哪个工程和图页？可先完成离线设计。',
     'pullup_ohm': '已有或拟新增上拉的有效阻值是多少 Ω？',
     'i2c_pullups': '总线需要新增上拉，还是模块/其他器件已有上拉？',
     'bus_capacitance_pf': '快速 I2C 的估算总线电容是多少 pF？',
@@ -26,6 +26,15 @@ PROMPTS = {
 PROFILE_NAMES = {'mcu-sensor': 'MCU + 传感器', 'mcu-minimum': 'MCU 最小系统',
                  'ldo-power': 'LDO 电源', 'generic': '其他电路'}
 CHOOSABLE = {'mcu', 'sensor', 'regulator_model'}
+def _delegated(value):
+    if not isinstance(value, str):
+        return False
+    answer = re.sub(r'\s+', '', value).rstrip('。.!！')
+    return bool(re.fullmatch(
+        r'(?:(?:请)?(?:由你|你来?|你?帮我)(?:决定|定|选型?|选择|挑选?|看着办)|都行|随你|随便)吧?|help-me-choose',
+        answer))
+
+
 PROFILE_FIELDS = {
     'mcu-minimum': {'mcu', 'clock', 'debug', 'crystal_hz', 'logic_voltage_v', 'bus', 'bus_speed_hz', 'i2c_pullups', 'pullup_ohm', 'bus_capacitance_pf'},
     'mcu-sensor': {'mcu', 'clock', 'debug', 'crystal_hz', 'logic_voltage_v', 'sensor', 'sensor_form', 'bus', 'bus_speed_hz', 'i2c_pullups', 'pullup_ohm', 'bus_capacitance_pf'},
@@ -78,7 +87,7 @@ def merge_answers(requirements, answers):
         selections &= PROFILE_FIELDS.get(answers['circuit_type'], set())
     for key, value in answers.items():
         if key == 'default_provenance': raise Refused('answers cannot supply default provenance')
-        if key in CHOOSABLE and value in ('帮我选', 'help-me-choose'):
+        if key in CHOOSABLE and _delegated(value):
             values.pop(key, None); selections.add(key)
         elif value is None:
             values.pop(key, None); selections.discard(key)
@@ -94,9 +103,22 @@ def merge_answers(requirements, answers):
 def evaluate(requirements, require_target=False):
     validate(requirements, 'requirements')
     v = deepcopy(requirements)
+    # A request to select a device keeps the function in scope. Never treat
+    # the delegation itself as a part number or silently drop an unknown role.
+    pending = set(v.get('selection_requests', []))
+    for field in CHOOSABLE:
+        if _delegated(v.get(field)):
+            v.pop(field)
+            pending.add(field)
+    if pending:
+        v['selection_requests'] = sorted(pending)
     if 'design_review' in v:
         from .design_review import assess_design_review
         review = assess_design_review(v)
+        if pending:
+            review['ready'] = False
+            review['selection_tasks'].extend({'field': field, 'action': '保留此功能，按工况查证型号和封装后更新。'}
+                                             for field in sorted(pending))
         questions = review['questions'] + list(v.get('unresolved', []))
         knowledge_fields = {}
         legacy_input = deepcopy(v)
@@ -109,7 +131,7 @@ def evaluate(requirements, require_target=False):
                 review['ready'] = False
                 review['research_tasks'].append({'field': 'knowledge', 'action': str(bounded['errors'] or bounded['questions'] or bounded['selection_tasks'])})
         if require_target and not v.get('target_project'):
-            questions.append({'field': 'target_project', 'question': PROMPTS['target_project'], 'reason': '绑定获准测试工程'})
+            questions.append({'field': 'target_project', 'question': PROMPTS['target_project'], 'reason': '绑定获准工程与具体图页'})
         return {**review, 'values': v, 'questions': questions, 'next_questions': questions[:3],
                 'ready': review['ready'] and not questions, 'errors': [], 'review_mode': 'new',
                 'default_candidates': bounded['defaults'],
@@ -132,11 +154,11 @@ def evaluate(requirements, require_target=False):
         else:
             questions.append({'field': key, 'question': PROMPTS[key], 'reason': reason, 'priority': priority})
     if 'circuit_type' not in v:
-        if v.get('mcu') and v.get('sensor'):
+        if (v.get('mcu') or 'mcu' in pending) and (v.get('sensor') or 'sensor' in pending):
             default('circuit_type', 'mcu-sensor', '根据已给出的 MCU 与传感器识别类型', ('mcu', 'sensor'))
-        elif v.get('mcu'):
+        elif v.get('mcu') or 'mcu' in pending:
             default('circuit_type', 'mcu-minimum', '根据已给出的 MCU 识别最小系统候选', ('mcu',))
-        elif v.get('regulator_model'):
+        elif v.get('regulator_model') or 'regulator_model' in pending:
             default('circuit_type', 'ldo-power', '根据已给出的 LDO 型号识别类型', ('regulator_model',))
     need('circuit_type', '先明确电路类型，避免发送不相关的问题', 0)
     profile = v.get('circuit_type')
@@ -167,6 +189,9 @@ def evaluate(requirements, require_target=False):
         need('output_current_ma', '负载电流影响选型、压差与散热', 5)
         need('regulator_model', '需核实压差、稳定性电容与封装', 15)
     if profile == 'generic': need('function_description', '由功能生成进一步的器件/接口条件问题', 5)
+    for field in sorted(pending - {task['field'] for task in selections}):
+        selections.append({'field': field, 'reason': '已委托选型，不能省略此功能',
+                           'action': '先核对电路范围和工况，再更新对应的明确型号。'})
     if selections and profile in ('mcu-minimum', 'mcu-sensor') and not v.get('constraints'):
         need('function_description', '选型前需明确要实现的功能与约束', 10)
     if profile != 'ldo-power' and v.get('bus') == 'i2c':
@@ -179,7 +204,7 @@ def evaluate(requirements, require_target=False):
             default('pullup_ohm', 4700, '短总线 100kHz 初始候选，非通用保证', ('i2c_pullups', 'bus_speed_hz', 'sensor_form'))
         elif 'i2c_pullups' in v: need('pullup_ohm', '需明确有效上拉阻值')
         if v['bus_speed_hz'] > 100000: need('bus_capacitance_pf', '快速模式需检查 RC 上升时间')
-    if require_target: need('target_project', '真实执行必须绑定获准测试工程', 30)
+    if require_target: need('target_project', '真实执行必须绑定获准工程与具体图页', 30)
     questions.extend(dict(q, priority=0) for q in v.get('unresolved', []))
     questions.sort(key=lambda q: q.get('priority', 20))
     errors = []
@@ -215,7 +240,7 @@ def evaluate(requirements, require_target=False):
             **({'knowledge': knowledge_report} if knowledge_report is not None else {})}
 
 
-def contract_from(requirements, target=None):
+def contract_from(requirements, target=None, *, local_write=None):
     report = evaluate(requirements)
     if not report['ready']: raise Refused('requirements incomplete: ' + str(report['questions'] or report['selection_tasks'] or report['errors']))
     contract = {'schema_version': 1, 'requirements': report['values'], 'defaults': report['defaults'],
@@ -225,10 +250,19 @@ def contract_from(requirements, target=None):
         contract['design_evidence'] = report['evidence']
     if 'knowledge' in report:
         contract['knowledge_evidence'] = report['knowledge']['evidence']
+    if local_write is not None:
+        if not target or report.get("review_mode") != "new":
+            raise Refused("local writing requires an exact target and independent design review")
+        if "local_write" in target:
+            raise Refused("supply only the three target identity fields; use --local-write-ref")
+        contract["scope"] = "approved-local-page"
+        target = {**target, "local_write": local_write}
     if target:
         if target['project_name'] != report['values'].get('target_project'): raise Refused('target project differs from requirements')
         contract['target'] = target
     validate(contract, 'contract')
+    from .core import check_scope
+    check_scope(contract)
     return contract
 
 
@@ -270,7 +304,14 @@ def contract_summary(contract):
     from .design_review import design_summary
     lines += design_summary(contract)
     target = contract.get('target')
+    if target and 'local_write' in target:
+        local = target['local_write']
+        lines.extend(['', '本地写入范围（请核对）',
+                      f"- {local['path']}，模式 {local['mode']}",
+                      f"- 工程 {target['project_uuid']}，图页 {target['document_uuid']}",
+                      f"- 依据 {local['decision_ref']}。只允许空白页首次放置或有归属证据的延续。"])
+
     lines += ['', f"执行目标：{target['project_name']}（已内部绑定具体页面）。" if target else '执行目标：未绑定；当前仅为离线草稿。',
               '', '验收：逐脚连接/NC、规则、桥接和几何检查，保存并重载后重新回读。',
-              '不包含：PCB、固件与硬件实测。', '', '请确认上述设计或说明要修改的内容。']
+              '此原理图契约不覆盖 PCB、固件与硬件实测。已委托的后续阶段按各自权限接续。', '', '请确认上述设计或说明要修改的内容。']
     return '\n'.join(lines) + '\n'

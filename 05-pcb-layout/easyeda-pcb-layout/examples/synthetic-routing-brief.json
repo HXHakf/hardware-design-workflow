@@ -1,0 +1,11 @@
+{
+  "kind": "lpiot-design-brief",
+  "version": 2,
+  "project": {"name": "Synthetic display bus / planning only"},
+  "G4_routing_plan": {
+    "priorities": [
+      {"tier": 3, "method": "手工", "nets": ["LCD_CLK", "SD_CLK"]},
+      {"tier": 6, "method": "工具辅助", "nets": ["D0", "D1", "D2", "D3", "D4", "D5", "D6", "D7", "RESET", "BUSY"]}
+    ]
+  }
+}

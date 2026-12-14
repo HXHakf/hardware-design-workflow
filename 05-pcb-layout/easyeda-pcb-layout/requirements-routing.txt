@@ -1,0 +1,6 @@
+# Optional KiCad/Gerber import, geometry checks, finish review and XLSX profiles.
+numpy>=1.24
+Pillow>=10
+scipy>=1.10
+shapely>=2,<3
+openpyxl>=3.1

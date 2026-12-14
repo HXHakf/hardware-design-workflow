@@ -23,6 +23,8 @@
 2. **跑一次检查**　在仓库根目录执行 `python3 tools/check_pcb_entry.py`（Python 3.10+）。看到 `PASS` 表示工具能核对合成样板的 14 个脚号，并拦截缺失或变更的网表。[生成可拖动的布局预览](#离线体验)
 3. **做自己的板**　[安装所需技能](#安装与使用)，在支持 Agent Skills 的助手里打开仓库，发出上面的需求，换成你的产品、供电条件和交付目标。[整板与局部任务入口](AGENTS.md)
 
+**一句话可以指定做到哪一步。** 比如“主控沿用原方案，辅助件你选，做到打样前预检，先别下单”。助手会查证辅助件，把需要你决定的取舍集中列出。独立审图通过后，整板任务带着同版网表接着做 PCB。只想看方案时，写明“先给方案”即可。[选型与本地页授权](03-schematic/easyeda-schematic-orchestrator/references/design-contract.md) · [布线分批](05-pcb-layout/easyeda-pcb-layout/references/19-design-gate.md)
+
 ## 从需求到双层板
 
 [01 需求](#01-需求) · [02 选型](#02-选型) · [03 原理图](#03-原理图) · [独立审图](#独立审图) · [04 布局](#04-布局) · [05 布线与制造](#05-布线与制造)
@@ -196,6 +198,20 @@ python3 "$pcb/scripts/epro_to_verifier.py" \
 ```sh
 python3 tools/route_metrics.py "$RUN/board.json" EPD_SCLK SD_SCLK
 ```
+
+</details>
+
+<details>
+<summary>离线试跑 · 12 个网络怎样分成 3 批</summary>
+
+在仓库根目录执行。这个合成样例用两条时钟线和十条数据、控制线演示分批，与上面的 R19 工程分开。
+
+```sh
+pcb=05-pcb-layout/easyeda-pcb-layout
+python3 "$pcb/scripts/design_gate.py" batches "$pcb/examples/synthetic-routing-brief.json"
+```
+
+先列出两条时钟线，再列 D0–D7，最后是 RESET 和 BUSY。每档每批最多 8 个网络。`pending` 列出缺失的工艺、板框和检查记录。`writes: false` 表示只生成计划。[继续检查方案和走线](05-pcb-layout/easyeda-pcb-layout/references/19-design-gate.md)
 
 </details>
 

@@ -136,7 +136,7 @@ eso --mode half_offline --project-path "$PROJECT_FILE" \
   native-export --target "$TARGET" --kind netlist --out "$RUN/design.enet"
 ```
 
-`TARGET` JSON 含 `project_uuid`、`project_name`、`document_uuid`。允许写的本地原理图为独立 `ESO-TEST-*` 工程。对照编辑器 `SCH_PrimitiveComponent` 物理脚和官方 `.enet` 的同位号、实例 Unique ID 及完整 pin map。工件附带不同的原始库 UUID 与嵌入副本 UUID，来自官方 `.epro2` 的关联元数据及活动原理图，分别保留。官方 DRC、原生 SVG 与本地电气、图面、主路径和文字审计各有独立回执。
+`TARGET` JSON 含 `project_uuid`、`project_name`、`document_uuid`。本次现场验证使用独立 `ESO-TEST-*` 工程。另有[按文件和图页精确授权的本地入口](../03-schematic/easyeda-schematic-orchestrator/references/design-contract.md#本地页授权)，该入口目前仅完成离线验证。对照编辑器 `SCH_PrimitiveComponent` 物理脚和官方 `.enet` 的同位号、实例 Unique ID 及完整 pin map。工件附带不同的原始库 UUID 与嵌入副本 UUID，来自官方 `.epro2` 的关联元数据及活动原理图，分别保留。官方 DRC、原生 SVG 与本地电气、图面、主路径和文字审计各有独立回执。
 
 使用另一个含空白原理图的已授权测试副本，从仓库根目录运行：
 

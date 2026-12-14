@@ -10,7 +10,7 @@ def action(task, owner='assistant'):
 
 def assessment_action(report):
     if report.get('next_questions'):
-        return action('复用会话已有答案，只询问仍需用户决定且影响方案的条件；同时推进独立查证。', 'user')
+        return action('先结合场景给出目标理解、推荐和取舍，集中澄清会改变方向的决定，同时查证其他条件。', 'user')
     if report.get('research_tasks') or report.get('selection_tasks'):
         return action('执行 research_tasks 和 selection_tasks，补齐依据并复评。')
     if report['ready']:
@@ -28,7 +28,7 @@ def run_status(directory):
         tasks = {
             'prepared': '构造并检查该候选的实测 scene，在已确认范围内 execute --verify。',
             'applied-unverified': '执行 verify，保存重开并回读本次写入。',
-            'verified': '完成本轮独立图面审阅、候选比较与 deliver，核对请求的交付物。',
+            'verified': '完成独立图面审阅，按改进空间选择比较或保留合格稿，再执行 deliver。',
             'incomplete': '读取本轮错误、journal 和 verification.json（若有），诊断后选择复验或受保护修订。',
             'verifying': '核对是否有活跃进程及最新 attempt，中断后从 verify 恢复。',
         }
@@ -56,7 +56,7 @@ def run_status(directory):
 def iteration_action(state):
     tasks = {
         'designing': '读取候选问题，修正图面并记录下一次实际评估。',
-        'qualified': '保留合格基线，开始额外一轮候选比较。',
+        'qualified': '有具体改进点或已要求对比时开始比较。否则用 retain-qualified 记录保留理由。',
         'extra-comparison': '完成本轮候选比较并记录 extra-result。',
         'restoring': '从受保护源恢复已合格版本，保存重开并重新验收。',
         'complete': '以选定版本和同轮审阅执行 deliver，核对实际交付物。',

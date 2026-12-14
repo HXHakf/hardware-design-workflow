@@ -14,3 +14,8 @@ Connectivity IR interfaces using synthetic data.
 Upstream's overall MIT license has an Apache-2.0 exception for its beautify
 components. Redistribution of upstream bundles requires upstream LICENSE and
 NOTICE; see 03-schematic/easyeda-schematic-orchestrator/docs/RESEARCH.md. Manufacturer documents are linked, not redistributed.
+
+PCB planning, routing and finishing checks in 05-pcb-layout adapt work by
+Huixin (donghuixin), copyright 2026, from low-power-iot-hardware-design
+at 3b04fb20e1d52e23682a7ffae6347ec6d31f7cbe (MIT). See the bundled
+05-pcb-layout/easyeda-pcb-layout/assets/UPSTREAM-LICENSE and UPSTREAM.md.

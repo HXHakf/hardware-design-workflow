@@ -458,6 +458,8 @@ class Workflow:
         check_confirmation(contract, load(self.root / "approval.json"), evidence_root=self.root)
         if bundle["target"] != contract.get("target"):
             raise Refused("bundle target changed")
+        if contract.get("scope") == "approved-local-page":
+            self.adapter.bind_reviewed_target(contract, load(self.root / "approval.json"), evidence_root=self.root)
         revision = None
         if "revision-proof.json" in bundle["artifacts"]:
             from .recovery import check_revision_source, revision_validation

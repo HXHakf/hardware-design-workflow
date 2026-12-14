@@ -39,6 +39,18 @@ Run the geometry regression from this skill directory. The test checks simulated
 python3 -m unittest discover -s tests -p test_pcb_layout_writeback.py -k off_center_top_quarter_turn
 ```
 
+## Plan routing offline
+
+From this directory, run the synthetic fixture. Expect two clocks, eight data nets and two control nets in separate batches. Missing approvals and layout evidence remain visible.
+
+```sh
+python3 scripts/design_gate.py batches examples/synthetic-routing-brief.json
+```
+
+For a real board, [check the decision and revision](references/19-design-gate.md) and [validate each plan](references/16-routing-constraints.md) against its allowed nets, widths, bends and vias. Recheck changed evidence. Planning grants no edit rights. Try the optional copper, KiCad and finishing tools with `uv run --with-requirements requirements-routing.txt python scripts/finish_lint.py --help`.
+
+A local two-layer board with straight tracks can qualify for a placement exception if complete geometry and rules prove that all tracks are clear of the move. Native DRC must pass before movement, before saving and after reopening. Only offline tests cover this exception so far.
+
 ## Deliverables from the editor
 
 | Authorized task | Artifacts you can verify |

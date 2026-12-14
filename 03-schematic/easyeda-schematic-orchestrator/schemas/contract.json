@@ -44,7 +44,9 @@
         },
         "target_project": {
           "type": "string",
-          "pattern": "^ESO-TEST-[A-Za-z0-9_-]+$"
+          "minLength": 1,
+          "maxLength": 255,
+          "pattern": "^[^\\u0000-\\u001f\\u007f]+$"
         },
         "bus": {
           "type": "string",
@@ -322,7 +324,10 @@
       }
     },
     "scope": {
-      "const": "test-project-only"
+      "enum": [
+        "test-project-only",
+        "approved-local-page"
+      ]
     },
     "target": {
       "type": "object",
@@ -338,6 +343,31 @@
         "document_uuid": {
           "type": "string",
           "minLength": 1
+        },
+        "local_write": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "mode": {
+              "enum": [
+                "offline",
+                "half_offline"
+              ]
+            },
+            "decision_ref": {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          },
+          "required": [
+            "path",
+            "mode",
+            "decision_ref"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -427,5 +457,45 @@
     "acceptance",
     "exclusions"
   ],
-  "additionalProperties": false
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "scope": {
+            "const": "approved-local-page"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "target",
+          "design_evidence"
+        ],
+        "properties": {
+          "target": {
+            "required": [
+              "local_write"
+            ]
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "target": {
+            "not": {
+              "required": [
+                "local_write"
+              ]
+            },
+            "properties": {
+              "project_name": {
+                "pattern": "^ESO-TEST-[A-Za-z0-9_-]+$"
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }
