@@ -1,0 +1,154 @@
+{
+  "SYS_IN": {
+    "segments": [
+      21,
+      13
+    ],
+    "mm": [
+      20.659,
+      56.584
+    ],
+    "vias": 6,
+    "widthsMil": [
+      15,
+      18
+    ],
+    "totalMm": 77.243
+  },
+  "WEB_3V3": {
+    "segments": [
+      11,
+      7
+    ],
+    "mm": [
+      7.81,
+      15.071
+    ],
+    "vias": 3,
+    "widthsMil": [
+      15,
+      18
+    ],
+    "totalMm": 22.88
+  },
+  "TF_3V3": {
+    "segments": [
+      13,
+      3
+    ],
+    "mm": [
+      15.501,
+      14.796
+    ],
+    "vias": 2,
+    "widthsMil": [
+      18
+    ],
+    "totalMm": 30.297
+  },
+  "3V3_AON": {
+    "segments": [
+      87,
+      29
+    ],
+    "mm": [
+      96.094,
+      41.759
+    ],
+    "vias": 18,
+    "widthsMil": [
+      12
+    ],
+    "totalMm": 137.853
+  },
+  "EPD_SCLK": {
+    "segments": [
+      7,
+      7
+    ],
+    "mm": [
+      9.958,
+      20.795
+    ],
+    "vias": 2,
+    "widthsMil": [
+      10
+    ],
+    "totalMm": 30.753
+  },
+  "SD_SCLK": {
+    "segments": [
+      7,
+      2
+    ],
+    "mm": [
+      10.389,
+      21.26
+    ],
+    "vias": 2,
+    "widthsMil": [
+      10
+    ],
+    "totalMm": 31.649
+  },
+  "USB_DP_CONN": {
+    "segments": [
+      10,
+      6
+    ],
+    "mm": [
+      7.695,
+      7.942
+    ],
+    "vias": 4,
+    "widthsMil": [
+      10
+    ],
+    "totalMm": 15.637
+  },
+  "USB_DP_MCU": {
+    "segments": [
+      11,
+      2
+    ],
+    "mm": [
+      22.661,
+      6.807
+    ],
+    "vias": 2,
+    "widthsMil": [
+      10
+    ],
+    "totalMm": 29.468
+  },
+  "USB_DM_CONN": {
+    "segments": [
+      18,
+      4
+    ],
+    "mm": [
+      12.428,
+      3.2
+    ],
+    "vias": 2,
+    "widthsMil": [
+      10
+    ],
+    "totalMm": 15.628
+  },
+  "USB_DM_MCU": {
+    "segments": [
+      17,
+      2
+    ],
+    "mm": [
+      27.082,
+      2.362
+    ],
+    "vias": 2,
+    "widthsMil": [
+      10
+    ],
+    "totalMm": 29.444
+  }
+}

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>EPD7.3 · R19 | EasyEDA Pro</title>
+<style>
+*{box-sizing:border-box}
+body{background:#071719;color:#f4fbf8;margin:0;font:16px/1.6 system-ui,sans-serif;--mint:#71f0ce;--line:#284345}
+main{max-width:1450px;margin:auto;padding:24px 4vw}
+header,.bar,.row,footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header{border-bottom:1px solid var(--line);padding:0 0 18px}
+b,.kicker{font:600 14px/1.4 ui-monospace,monospace;letter-spacing:1px;color:var(--mint)}
+h1{font-size:clamp(26px,3.5vw,48px);line-height:1.15;letter-spacing:-1px;margin:24px 0 10px}
+p{margin:8px 0 20px;color:#c2d7d1}
+button{cursor:pointer;border:1px solid var(--line);border-radius:8px;background:#10292c;color:inherit;font:inherit;padding:7px 14px}
+button:hover{border-color:var(--mint)}button:focus-visible{outline:3px solid #ffcf85}
+button[aria-pressed=true]{background:var(--mint);color:#06201f;font-weight:700}
+nav{display:flex;flex-wrap:wrap;gap:8px}
+figure{margin:16px 0 0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#081d20}
+.bar{padding:12px 16px;border-bottom:1px solid var(--line)}
+.bar button{font:600 17px monospace;padding:6px 11px}
+#stage{height:clamp(300px,53vh,780px);overflow:auto;display:grid;justify-items:start;align-items:start;overscroll-behavior:contain}
+#stage img{display:block;cursor:zoom-in;margin:auto;max-width:none}
+figcaption{padding:14px 18px;background:#102729;min-height:72px}
+footer{font-size:14px;color:#a6c0ba;padding:16px 0}#pending{color:#ffcf85}
+@media(max-width:690px){main{padding:15px}nav{gap:6px}button{font-size:14px;padding:7px 10px}#stage{height:clamp(205px,64vw,370px)}.bar{padding:8px 10px}.row{gap:6px}figcaption{font-size:15px;padding:13px}h1{margin-top:18px}}
+</style>
+<main>
+<header><b>EPD7.3 &nbsp; / &nbsp; R19</b><button id="lang">English</button></header>
+<h1 id="heading"></h1>
+<p id="lead"></p>
+<nav id="options"></nav>
+<figure>
+<div class="bar"><span class="kicker" id="label"></span><div class="row"><button id="minus">−</button><button id="reset">100%</button><button id="plus">+</button></div></div>
+<div id="stage" tabindex="0"><img id="picture" draggable="false" alt=""></div>
+<figcaption aria-live="polite" id="caption"></figcaption>
+</figure>
+<footer><span id="hint"></span><span id="pending"></span></footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const items=[
+['layers','双面布局','Both sides','板框 66.167 × 53.467 mm，133 个器件、410 个焊盘、1,259 段直线、232 个过孔。右侧为翻板后的底面，省略铺铜、丝印及部分钻孔。','66.167 × 53.467 mm · 133 parts · 410 pads · 1,259 tracks · 232 vias. Bottom flipped at right. Pours, silk and some drill details omitted.'],
+['power','电源区','Power links','看中间的 R130 和 R132。两颗 0 Ω 电阻按版本二选一，将对应支路接入 3V3_AON。','Find R130 and R132 in the middle. Fit one zero-ohm link to connect the selected branch to 3V3_AON.'],
+['net-web','Web 供电','Web power','单节锂电版装 U10 充电支路和 U7 升降压支路。WEB_3V3 通过 R130 接到主控供电。','The Li-ion build fits charger U10 and buck-boost U7. R130 connects WEB_3V3 to the controller supply.'],
+['net-tf','TF 供电','TF power','四节 AAA 版不贴 U10。U11 与 L2 产生 TF_3V3，由 R132 接入常供电网络。','The four-AAA build omits U10. U11 and L2 supply TF_3V3 through R132.'],
+['net-usb','USB 下载','USB data','两个版本都保留 USB 下载。D+ 经过 R83，D− 经过 R82，分别接入 U1 的 14 和 13 脚。','Both builds retain USB programming. D+ runs through R83 to U1 pin 14. D− runs through R82 to pin 13.'],
+['net-clock','双时钟','Clocks','屏幕时钟从 U1 的 6 脚引出，TF 时钟从 8 脚引出。黄色网络含 14 段直线，绿色网络含 9 段。','The display clock starts at U1 pin 6 and TF clock at pin 8. Gold has 14 straight segments and green has nine.'],
+['sheet-1','P1 主控','P1 MCU','ESP32-S3-WROOM-1-N8R2，跟着网名去 P2 找屏幕与读卡接口。','ESP32-S3-WROOM-1-N8R2. Follow signal names to the display and TF connectors on P2.'],
+['sheet-2','P2 外设','P2 I/O','TF 卡座的位号也叫 P1。第 5 脚为 SD_SCLK。展示版隐藏了历史图框字段。','The TF slot designator is P1. Pin 5 is SD_SCLK. Historical title block masked.'],
+['sheet-3','P3 充电','P3 Charging','两版共用 J6，USB 下载与锂电充电是两条不同的电路。','Both versions share J6. USB programming and battery charging are separate circuits.'],
+['sheet-4','P4 稳压','P4 Rails','对照左侧 U7、右上 U11 以及下方两颗互斥电阻。基础 BOM 同时包含两版物料，不能照单全贴。','Compare U7 on the left and U11 at upper right. The base BOM lists both options. Fit only the intended build.'],
+['sheet-5','P5 分路','P5 Enables','屏幕、TF 卡、功放、麦克风分别受控。待机电流仍需实测。','The display, TF card, amplifier and microphone have separate enables. Standby current needs hardware measurement.']
+];
+let en=Number(!navigator.language.startsWith('zh')),active=0,scale=1;
+const stage=$('stage'),img=$('picture');
+function zoom(n,x=stage.clientWidth/2,y=stage.clientHeight/2){
+ if(!img.naturalWidth)return;
+ const w=stage.clientWidth,h=stage.clientHeight,old=img.getBoundingClientRect(),box=stage.getBoundingClientRect();
+ const u=(box.left+x-old.left)/old.width,v=(box.top+y-old.top)/old.height;
+ scale=Math.min(8,Math.max(1,n));
+ img.style.width=Math.round(Math.min(w,h*img.naturalWidth/img.naturalHeight)*scale)+'px';
+ img.style.cursor=scale===1?'zoom-in':'zoom-out';
+ stage.scrollTo(scale===1?0:u*img.width-x,scale===1?0:v*img.height-y);
+ $('reset').textContent=Math.round(scale*100)+'%';
+}
+function select(i){
+ active=i;
+ const item=items[i];
+ document.querySelectorAll('nav button').forEach((el,j)=>el.setAttribute('aria-pressed',i===j));
+ $('label').textContent=item[1+en];$('caption').textContent=item[3+en];
+ img.alt=item[1+en]; img.onload=()=>zoom(1);img.src='images/'+item[0]+'.webp';
+}
+function render(){
+ document.documentElement.lang=en?'en':'zh-CN';
+ $('lang').textContent=en?'简体中文':'English';
+ $('heading').textContent=en?'One PCB, two power options':'一块主板，两种供电方案';
+ $('lead').textContent=en?'Compare the Web and TF rails, then trace their connections across five schematic sheets.':'切换 Web 和 TF 查看两条供电路径，再到五页原理图里找对应的器件。';
+ $('hint').textContent=en?'Click to zoom · Scroll to pan · Use ← → to switch views':'点击放大 · 滚动查看细节 · 方向键切换视图';
+ $('pending').textContent=en?'DRC 0 · Silkscreen review pending':'DRC 0 项 · 顶层丝印待复核';
+ $('options').replaceChildren(...items.map((item,i)=>{const el=document.createElement('button');el.textContent=item[1+en];el.onclick=()=>select(i);return el}));
+ for(const [id,zh,eng] of [['minus','缩小','Zoom out'],['reset','适应窗口','Fit'],['plus','放大','Zoom in']])$(id).setAttribute('aria-label',en?eng:zh);
+ select(active);
+}
+$('lang').onclick=()=>{en=1-en;render()};
+$('plus').onclick=()=>zoom(scale*2);$('minus').onclick=()=>zoom(scale/2);$('reset').onclick=()=>zoom(1);
+img.onclick=e=>{let r=stage.getBoundingClientRect();zoom(scale>1?1:3,e.clientX-r.left,e.clientY-r.top)};
+window.onresize=()=>zoom(1);
+window.onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)&&scale===1){e.preventDefault();select((active+items.length+(e.key==='ArrowRight'?1:-1))%items.length)}};
+render();
+</script>
+</html>

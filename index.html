@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>板迹 · BoardTrace — R19</title>
+<meta name="description" content="Explore a real two-layer ESP32-S3 e-paper board. Rotate it, separate the layers and compare Web and TF power paths.">
+<link rel="icon" href="./lab/mark.svg">
+<link rel="stylesheet" href="./lab/style.css">
+</head>
+<body>
+<header>
+ <a class="brand" href="./"><img src="lab/mark.svg" alt="">BoardTrace<span>板迹</span></a>
+ <div class="links"><a id="film" href="media/r19.mp4">▶ <span data-en="Film">演示片</span></a><button id="language">EN</button>
+ <a class="git" href="https://github.com/HXHakf/hardware-design-workflow">☆ GitHub ↗</a></div>
+</header>
+<main>
+<section class="intro">
+ <div><div class="eyebrow">EPD 7.3 &nbsp; / &nbsp; REVISION 19</div><h1 data-en="One board, two power paths">一块主板，两种供电方案</h1></div>
+ <p class="status" data-en="Native DRC 0 · 14 silk labels to review">原生 DRC 0 项 · 14 处丝印待复核</p>
+</section>
+<div class="desk">
+<section class="viewer">
+ <div class="tools"><div class="switch" id="views">
+ <button data-view="top" data-en="Top">顶面</button><button data-view="iso">3D</button><button data-view="bottom" data-en="Bottom">底面</button><button data-view="split" data-en="Explode">分层</button>
+ </div><button id="spin" data-en="Orbit">旋转</button></div>
+ <div id="stage"><img id="fallback" src="images/top.webp" alt="R19 · PCB1"></div>
+ <div class="foot"><span id="help" data-en="Drag to orbit · Scroll to zoom">拖动旋转 · 滚轮缩放</span><div class="switch"><button id="minus" aria-label="Zoom out">−</button><button id="reset" data-en="Reset">复位</button><button id="plus" aria-label="Zoom in">＋</button></div></div>
+</section>
+<aside>
+ <div class="eyebrow" data-en="01 / SELECT A CIRCUIT">01 / 选择电路</div>
+ <nav id="modes">
+ <button data-mode="all" data-en="Overview">全板</button><button data-mode="web">Web</button><button data-mode="tf">TF</button><button data-mode="clock" data-en="Clocks">时钟</button><button data-mode="usb">USB</button>
+ </nav>
+ <h2 id="headline"></h2><p id="explain"></p>
+ <div id="facts"></div>
+ <div class="eyebrow" id="readout"></div>
+ <div id="metrics"></div>
+ <p class="note" id="note"></p>
+</aside>
+</div>
+<section class="below">
+ <div class="eyebrow" data-en="02 / INSPECT THE DESIGN">02 / 从原理图到制造复核</div>
+ <div class="gallery">
+  <a href="explore.html"><img alt="" src="images/sheet-4.webp"><strong data-en="Schematics &amp; nets ↗">五页原理图与分网图 ↗</strong></a>
+  <a href="images/layout-3d.png"><img alt="" src="images/layout-3d.png"><strong data-en="Placement estimate ↗">器件占位示意 ↗</strong></a>
+  <a href="images/preflight.png"><img alt="" src="images/preflight.png"><strong data-en="Fabrication review ↗">制造预检记录 ↗</strong></a>
+ </div>
+</section>
+<section class="below">
+ <div class="eyebrow" data-en="03 / SIMULATION LAB · SEPARATE SAMPLE">03 / 仿真实验室 · 独立样例</div>
+ <p data-en="Try placement and field estimates on a synthetic BLE sensor board. These models do not measure R19. Tools have Chinese controls.">在独立的 BLE 传感器样板上体验布局与物理场估算。以下数据不代表 R19 的实测表现。</p>
+ <div class="samples">
+  <a href="./engine/layout-planner.html"><img loading="lazy" src="media/planner-3d.gif" alt=""><span data-en="Placement">布局</span></a>
+  <a href="./engine/layout-verifier.html"><img loading="lazy" src="media/current.gif" alt=""><span data-en="Return paths">回流</span></a>
+  <a href="./engine/layout-verifier.html"><img loading="lazy" src="media/emi.gif" alt=""><span data-en="EMI">电磁</span></a>
+  <a href="./engine/layout-verifier.html"><img loading="lazy" src="media/resonance.gif" alt=""><span data-en="Resonance">谐振</span></a>
+  <a href="./engine/layout-verifier.html"><img loading="lazy" src="media/thermal.gif" alt=""><span data-en="Temperature">温度</span></a>
+ </div>
+ <div class="labs">
+  <a href="./engine/layout-planner.html" data-en="Open 2D / 3D planner ↗">体验 2D / 3D 布局与跟随摆放 ↗</a>
+  <a href="./engine/layout-verifier.html" data-en="Explore current, EMI and thermal models ↗">查看电流回流、EMI 与散热估算 ↗</a>
+ </div>
+</section>
+<footer><a href="https://github.com/HXHakf/hardware-design-workflow" data-en="Build your own board · View source ↗">用这套工作流做自己的板子 · 查看源码 ↗</a><a href="https://github.com/HXHakf/hardware-design-workflow/blob/main/05-pcb-layout/easyeda-pcb-layout/assets/UPSTREAM.md">Credits &amp; licenses</a></footer>
+</main>
+<script type="module" src="lab/app.js"></script>
+</body></html>
