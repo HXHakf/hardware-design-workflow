@@ -257,6 +257,10 @@ python3 "$pcb/scripts/design_gate.py" batches "$pcb/examples/synthetic-routing-b
 
 </details>
 
+### 复核同一版 PCB
+
+[离线检查指南](05-pcb-layout/easyeda-pcb-layout/references/pcb-quality.md) 用一份网络分类表和逐网线宽计划检查中途换宽、焊盘引出和电感下方走线。附上原生快照还能核对同面器件间隙、板框和丝印。报告分别列出发现、缺测项和输入摘要，方便改版后对照。原生 DRC、光绘和装配实测仍需分别确认。
+
 ## 打样交付
 
 - **裸板**　从同一版 PCB 导出 Gerber 和钻孔文件，打开[制造审阅页](05-pcb-layout/easyeda-pcb-layout/SKILL.md#打样前核对制造文件)检查板框、铜层、阻焊和丝印。

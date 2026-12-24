@@ -16,6 +16,8 @@
 - “只看方案”停在方案。若已委托整板，独立审图结束后把同版证据交给 PCB 阶段。原理图写入要核实本地文件、模式和图页。通过审阅的版本如需沿用，按[迭代记录](03-schematic/easyeda-schematic-orchestrator/references/workflow-assistance.md)复查证据。
 - “按这版继续布线”先核对方案、原话和工程版本。按[实际网络分批](05-pcb-layout/easyeda-pcb-layout/references/19-design-gate.md)，每批检查后继续。证据改变时复核受影响的步骤。记录方案决定、写入工程、交付制造资料和实际下单需要分别判断权限。
 
+改版先核实器件和板版本，按相同数量比较材料、装配和测试成本。需要排查换宽、装配干涉、电感或丝印时，按[离线 PCB 复核](05-pcb-layout/easyeda-pcb-layout/references/pcb-quality.md)选用相应检查，缺测项单独交接。
+
 ## 常用任务怎么接手
 
 - “从零做一块双层板”“做一块 USB-C 5 V 转 3.3 V 的双层板”等整板需求从 01 开始。保留用户原话、交付终点和运行目录，续做时先看上次保存的工程版本、回读结果和未完成动作。已有已确认图纸时从对应交接处继续。
