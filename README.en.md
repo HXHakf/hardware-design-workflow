@@ -257,6 +257,10 @@ The writeback plan binds the candidate to the source board and any supplied netl
 
 </details>
 
+### Review a board revision
+
+Use the [offline PCB review guide](05-pcb-layout/easyeda-pcb-layout/references/pcb-quality.md) to check trace-width changes against a per-net plan and screen copper under inductors. With a native snapshot you can also compare package clearances, the outline and visible markings. Keep the input hashes and unresolved checks alongside each revision. Run native DRC, inspect fabrication outputs and verify physical fit separately.
+
 ## Prototype handoff
 
 - **Bare board** — Export Gerbers and drills from one revision. Check outline, copper, mask and silkscreen in the [fabrication viewer](05-pcb-layout/easyeda-pcb-layout/SKILL.md#打样前核对制造文件).

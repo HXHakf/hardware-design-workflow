@@ -10,6 +10,23 @@ def mm(value):
     return number(value) * MM_PER_MIL
 
 
+def routing_part(part):
+    """Retain observed geometry only. Missing fields cannot certify placement."""
+    row = {"ref": part["designator"], "side": {1: "top", 2: "bottom"}.get(part.get("layer"))}
+    for axis in ("x", "y"):
+        if part.get(axis) is not None:
+            row[axis] = mm(part[axis])
+    if part.get("rotation") is not None:
+        row["rot"] = number(part["rotation"])
+    box = part.get("bbox") or {}
+    fields = ("minX", "minY", "maxX", "maxY")
+    if all(box.get(k) is not None for k in fields):
+        row["rect"] = [mm(box[k]) for k in fields]
+    if part.get("value"):
+        row["value"] = part["value"]
+    return row
+
+
 def build_inputs(board):
     capture = official_capture(board)
     copper = board["copper"]
@@ -72,6 +89,7 @@ def build_inputs(board):
     if board.get("standalonePads") or board.get("otherPolylines"):
         limits.append("Standalone pads and other polylines need review against the official geometry.")
     routing = {"kind": "copper-pack", "version": 1, "units": "mm", "source": source,
+               "parts": [routing_part(part) for part in board["components"]],
                "layers": [layers[layer] for layer in stack], "limitations": list(dict.fromkeys(limits)),
                "nets": [{"name": net, **item} for net, item in sorted(nets.items())]}
     rules = board.get("rules") or {}
