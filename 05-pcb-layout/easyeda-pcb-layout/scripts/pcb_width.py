@@ -15,16 +15,32 @@ def audit(pack, escape=1.0, plan=None):
     if (
         pack.get("kind") != "copper-pack"
         or not pack.get("nets")
+        or pack.get("partial")
+        or pack.get("units", "mm") != "mm"
         or escape <= 0
         or not math.isfinite(escape)
     ):
         raise ValueError("需要完整 copper-pack 和有效的颈缩长度")
+    if plan is not None:
+        if not isinstance(plan, dict) or not all(
+            isinstance(xs, list)
+            and xs
+            and all(type(x) in (int, float) and 0 < x < float("inf") for x in xs)
+            for xs in plan.values()
+        ):
+            raise ValueError("线宽表应逐网给出正的有限毫米值")
+        if set(plan) != {n["name"] for n in pack["nets"]}:
+            raise ValueError("本版网络集与线宽计划不符")
     rows = []
     nets = {}
     palette = set()
     unsupported = []
     lengths = collections.Counter()
-    for n in pack["nets"]:
+    for raw in pack["nets"]:
+        # extract_copper stores straight segments in six fields and pads as arrays.
+        if any(len(s) not in (6, 7) or (len(s) == 7 and s[6] not in (0, 1)) for s in raw["segs"]):
+            raise ValueError("线段格式异常 " + raw["name"])
+        n = rl.norm_net(raw)
         name = n["name"]
         by_layer = collections.defaultdict(list)
         ns = set()
@@ -32,7 +48,8 @@ def audit(pack, escape=1.0, plan=None):
             raise ValueError("重复的网络 " + name)
         for s in n["segs"]:
             if (
-                len(s) < 7
+                type(s[0]) is not int
+                or s[0] < 0
                 or not all(math.isfinite(f) for f in s[:6])
                 or s[5] <= 0
                 or (s[1:3] == s[3:5] and not s[6])
@@ -83,6 +100,8 @@ def audit(pack, escape=1.0, plan=None):
                     kind = "via"
                 elif any(a["next_step"] for a in sides):
                     kind = "repeat"
+                # Neck-down is measured on the *narrow* arm only. A wide pad
+                # followed by a thinner free trace must remain a mid-run change.
                 elif sides[0]["pad"] and sides[0]["length"] <= escape + 1e-5:
                     kind = "escape"
                 else:
@@ -106,6 +125,8 @@ def audit(pack, escape=1.0, plan=None):
                 outside[name] = sorted(extra)
     counts = collections.Counter(r["kind"] for r in rows)
     bad = counts["repeat"] + counts["mid"]
+    manual = {k: counts[k] for k in ("via", "pad", "branch", "escape") if counts[k]}
+    clean = not (bad or outside or unsupported)
     return dict(
         widths=sorted(palette),
         width_count=len(palette),
@@ -118,8 +139,10 @@ def audit(pack, escape=1.0, plan=None):
         palette_checked=plan is not None,
         outside_plan=outside,
         unverified_arcs=unsupported,
-        clean_geometry=not (bad or outside or unsupported),
-        scope="仅检查同层线段的宽度。过孔、分支和焊盘处换宽须复核电流与回流，弧线待人工检查。",
+        clean_geometry=clean,
+        review_counts=manual,
+        review_needed=bool(not clean or manual),
+        scope="仅检查同层线段的宽度。过孔、分支、颈缩和焊盘处换宽须复核电流与回流，弧线待人工检查。",
     )
 
 

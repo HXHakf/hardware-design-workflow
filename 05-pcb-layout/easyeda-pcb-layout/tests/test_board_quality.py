@@ -94,6 +94,8 @@ class BoardQuality(unittest.TestCase):
                 self.assertEqual(set(r["inputs"]), {"pack", "plan", "constraints"})
                 self.assertEqual(r["assemblyStatus"], "not_checked")
                 self.assertTrue(r["reviewNeeded"])
+                self.assertIn("widthReview", r)
+                self.assertEqual(r["widthReview"], {})
                 self.assertRaises(FileExistsError, check_board.main)
 
 

@@ -59,6 +59,8 @@ def screen(pack, nets, classes, roles=None):
             pins.setdefault(pad.get("ref"), set()).add(net["name"])
     refs = (set(parts) | set(pins) | set(roles)) - {None}
     results, skipped, missing = {}, {}, []
+    if len(parts) != len(pack.get("parts", [])):
+        missing.append("器件位号重复或缺失，须核对原始快照")
     if not parts:
         missing.append("缺器件列表，须按网表核对电感")
     for ref in sorted(refs):
@@ -83,6 +85,7 @@ def screen(pack, nets, classes, roles=None):
             padNets=sorted(own),
             switchNets=switch,
             hits=hits,
+            outsideSwitchVias=[],
             unverified=uncertain,
         )
         if not _valid(rect) or side not in ("top", "bottom") or len(layers) < 2:
@@ -123,15 +126,17 @@ def screen(pack, nets, classes, roles=None):
                 elif _touches(rect, x, y, x, y, dia / 2):
                     hits.append(dict(net=name, kind="via", atMm=[x, y], diameterMm=dia))
                 elif name in switch:
-                    hits.append(dict(net=name, kind="switch_via", atMm=[x, y], diameterMm=dia))
+                    row["outsideSwitchVias"].append(dict(net=name, atMm=[x, y], diameterMm=dia))
         row["unverified"] = sorted(set(uncertain))
     count = sum(len(v["hits"]) for v in results.values())
-    review = bool(count or missing or any(v["unverified"] for v in results.values()))
+    review = bool(
+        count or missing or any(v["unverified"] or v["outsideSwitchVias"] for v in results.values())
+    )
     return dict(
         status="review" if review else "screen_clear" if results else "no_candidate",
         hitCount=count,
         inductors=results,
         skipped=skipped,
         unverified=missing,
-        scope="封装投影内的非地直线、过孔及开关网换层初筛。须另核器件用途、端点引出、焊盘、铺铜、原厂禁布要求与 Gerber 实铜回流。",
+        scope="投影命中只计框内非地直线和过孔。框外开关网过孔单列复核。须另核器件用途、端点引出、焊盘、铺铜、原厂禁布要求与 Gerber 实铜回流。",
     )

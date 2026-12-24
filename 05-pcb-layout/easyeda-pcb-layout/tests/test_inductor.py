@@ -56,7 +56,21 @@ class InductorTest(unittest.TestCase):
 
     def test_switch_via_outside_projection(self):
         self.nets["LX"]["vias"].append([10, 10, 0.5])
-        self.assertEqual(self.run_check()["inductors"]["L1"]["hits"][0]["kind"], "switch_via")
+        r = self.run_check()
+        self.assertEqual(r["status"], "review")
+        self.assertEqual(r["hitCount"], 0)
+        self.assertEqual(r["inductors"]["L1"]["hits"], [])
+        self.assertEqual(r["inductors"]["L1"]["outsideSwitchVias"][0]["atMm"], [10, 10])
+
+    def test_switch_via_on_boundary_is_counted_once(self):
+        self.nets["LX"]["vias"].append([2.25, 1, 0.5])
+        r = self.run_check()
+        self.assertEqual(r["hitCount"], 1)
+        self.assertEqual(r["inductors"]["L1"]["outsideSwitchVias"], [])
+
+    def test_duplicate_parts_cannot_clear(self):
+        self.pack["parts"].append(dict(self.part))
+        self.assertEqual(self.run_check()["status"], "review")
 
     def test_unknown_not_cleared(self):
         self.line("FB", 1, arc=True)

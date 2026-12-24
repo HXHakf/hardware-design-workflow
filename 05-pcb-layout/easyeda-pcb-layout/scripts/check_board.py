@@ -22,20 +22,11 @@ def main():
     files = [a.pack, a.constraints, a.plan]
     data = [f.read_bytes() for f in files]
     q, c, w = map(json.loads, data)
-    if not isinstance(w, dict) or not all(
-        isinstance(xs, list)
-        and xs
-        and all(type(x) in (int, float) and 0 < x < float("inf") for x in xs)
-        for xs in w.values()
-    ):
-        raise ValueError("线宽表应逐网给出正的有限毫米值")
-    if set(w) != {n["name"] for n in q["nets"]}:
-        raise ValueError("本版网络集与线宽计划不符")
+    width = audit(q, plan=w)
     if not c.get("nets") or not set(w).issubset(c["nets"]):
         raise ValueError("缺网络分类")
     if not all(isinstance(c["nets"][net], dict) and c["nets"][net].get("class") for net in w):
         raise ValueError("缺网络分类")
-    width = audit(q, plan=w)
     route = rl.analyze(q, c)
     active = [v for v in route["violations"] if v["sev"] == "P0" or v["rule"] == "RTG-09"]
     review = [v for v in route["violations"] if v["sev"] == "P1"]
@@ -44,6 +35,7 @@ def main():
         geometryTargetMet=clean,
         score=route["score"],
         unexpectedWidth=width["unexpected"],
+        widthReview=width["review_counts"],
         legacyWidthFlags=sum(v["rule"] == "RTG-09" for v in active),
         p0=sum(v["sev"] == "P0" for v in active),
         p1Review=review,
@@ -65,6 +57,7 @@ def main():
             assembly["passed"] = False
             print("预览与原生的摆位或外框不符", assembly["packMismatch"])
         assembly["boardSha256"] = hashlib.sha256(raw).hexdigest()
+        r["inputs"]["native_board"] = assembly["boardSha256"]
         r["assemblyStatus"] = "screen_clear" if assembly["passed"] else "review"
         print("原生框冲突", len(assembly["conflicts"]), "缺测", len(assembly["unverified"]))
     elif a.clearance_mm:
@@ -75,9 +68,13 @@ def main():
         inductors["status"] = "review"
     r["inductorStatus"] = inductors["status"]
     r["inductorHits"] = inductors["hitCount"]
+    r["outsideSwitchVias"] = sum(
+        len(v["outsideSwitchVias"]) for v in inductors["inductors"].values()
+    )
     r["reviewNeeded"] = bool(
         not clean
         or review
+        or width["review_needed"]
         or r["assemblyStatus"] != "screen_clear"
         or r["inductorStatus"] == "review"
     )

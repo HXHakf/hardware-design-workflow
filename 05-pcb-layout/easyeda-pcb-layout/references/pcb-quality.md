@@ -10,10 +10,10 @@
 python3 scripts/check_board.py copper-pack.json constraints.json widths.json review-01 --native-board board.json
 ```
 
-- `summary.json` 记录三份输入摘要、几何目标和待复核状态。`geometryTargetMet` 只概括线宽与基础布线规则。程序退出码 0 仍可能有待复核项，请读 `reviewNeeded`、`p1Review` 和各分项状态。
-- `routing.json` 记录基础规则。`width.json` 单列中途突变、反复换宽、超计划宽度和未处理的圆弧。焊盘、分支与过孔处的换宽应结合电流、回流路径复查。只查线宽时可运行 `python3 scripts/pcb_width.py copper-pack.json --plan widths.json --out width-01.json`。
-- `inductors.json` 按元件、网络和层列出电感投影下的走线与过孔。对照器件布局要求复查命中项和识别不全的器件。`no_candidate` 表示没有识别到适用对象。
-- 传入 `--native-board` 时写出 `assembly.json`，含原生输入摘要和两份数据的几何比对。摆位或板框不一致时，先重新采集同一版本。省略快照会标为 `not_checked`。
+- `summary.json` 记录走线、分类与线宽计划的输入摘要，提供原生板时也记录其摘要、几何目标和待复核状态。`geometryTargetMet` 只概括线宽与基础布线规则。程序退出码 0 仍可能有待复核项，请读 `reviewNeeded`、`p1Review` 和各分项状态。
+- `routing.json` 记录基础规则。`width.json` 单列中途突变、反复换宽、超计划宽度和未处理的圆弧。焊盘、分支、过孔与短颈缩单列在 `widthReview`，即使几何通过也会标记 `reviewNeeded`，请复核电流与回流。只有较窄一侧直接接到近端焊盘才算引出候选，宽焊盘后变窄的情况仍需排查。支持 `extract_copper.py` 的六字段直线与紧凑焊盘格式。只查线宽时可运行 `python3 scripts/pcb_width.py copper-pack.json --plan widths.json --out width-01.json`。
+- `inductors.json` 按元件、网络和层列出电感投影下的走线与过孔。`inductorHits` 只统计与封装投影相交的命中。框外开关网过孔另列在 `outsideSwitchVias`，保留待复核提示。对照器件布局要求复查命中项和识别不全的器件。`no_candidate` 表示没有识别到适用对象。
+- 传入 `--native-board` 时写出 `assembly.json`，含原生输入摘要和两份数据的几何比对。摆位或板框不一致时，先重新采集同一版本。省略快照会标为 `not_checked`。原生比对需要含旋转信息且同一原点定义的封装数据。只从焊盘推算范围、缺少角度的导出不能证明原生摆位一致。
 
 ## 装配与标记
 

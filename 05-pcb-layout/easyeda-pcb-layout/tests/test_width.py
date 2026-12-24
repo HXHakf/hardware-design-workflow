@@ -26,6 +26,46 @@ def case(ws, pads=(), vias=(), extra=()):
 
 
 class Check(unittest.TestCase):
+    def test_exporter_compact_format(self):
+        data = case([0.2, 0.5])
+        n = data["nets"][0]
+        n["pads"] = [["J1", "1", 0, 0, 0, 0.5, 0.6, 0, "rect"]]
+        n["segs"] = [s[:6] for s in n["segs"]]
+        r = audit(data)
+        self.assertEqual(r["counts"], {"escape": 1})
+        self.assertTrue(r["clean_geometry"])
+        self.assertTrue(r["review_needed"])
+        self.assertEqual(r["review_counts"], {"escape": 1})
+
+    def test_manual_review_is_separate(self):
+        for kind, pack in [
+            ("via", case([0.3, 0.8], vias=[1])),
+            ("pad", case([0.3, 0.8], pads=[1])),
+            ("branch", case([0.2, 0.2], extra=[[0, 1, 0, 1, 1, 0.5, False]])),
+        ]:
+            with self.subTest(kind=kind):
+                r = audit(pack)
+                self.assertEqual(r["review_counts"], {kind: 1})
+                self.assertTrue(r["review_needed"])
+                self.assertTrue(r["clean_geometry"])
+        self.assertFalse(audit(case([0.3]))["review_needed"])
+
+    def test_plan_and_pack_validation(self):
+        for plan in (
+            {"X": []},
+            {"Y": [0.3]},
+            {"X": [0.3], "Y": [0.3]},
+            {"X": [True]},
+            {"X": [float("nan")]},
+        ):
+            self.assertRaises(ValueError, audit, case([0.3]), plan=plan)
+        for props in (dict(units="mil"), dict(partial=True)):
+            self.assertRaises(ValueError, audit, dict(case([0.3]), **props))
+
+    def test_reverse_pad_escape(self):
+        self.assertEqual(audit(case([0.8, 0.3], [2]))["counts"], {"escape": 1})
+        self.assertEqual(audit(case([0.8, 0.3], [0]))["counts"], {"mid": 1})
+
     def test_uniform(self):
         self.assertTrue(audit(case([0.18, 0.18]))["clean_geometry"])
 
