@@ -62,6 +62,34 @@ class Check(unittest.TestCase):
         for props in (dict(units="mil"), dict(partial=True)):
             self.assertRaises(ValueError, audit, dict(case([0.3]), **props))
 
+    def test_layers_and_null_plan(self):
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from pcb_width import main
+        import json
+
+        pack = case([0.2])
+        pack["layers"] = ["F.Cu", "B.Cu"]
+        pack["nets"][0]["segs"][0][0] = 2
+        self.assertRaises(ValueError, audit, pack)
+        with TemporaryDirectory() as d:
+            p = Path(d)
+            (p / "input").write_text(json.dumps(case([0.2])))
+            (p / "plan").write_text("null")
+            with patch.object(
+                sys,
+                "argv",
+                [
+                    "pcb_width.py",
+                    str(p / "input"),
+                    "--plan",
+                    str(p / "plan"),
+                    "--out",
+                    str(p / "out"),
+                ],
+            ):
+                self.assertRaises(ValueError, main)
+
     def test_reverse_pad_escape(self):
         self.assertEqual(audit(case([0.8, 0.3], [2]))["counts"], {"escape": 1})
         self.assertEqual(audit(case([0.8, 0.3], [0]))["counts"], {"mid": 1})

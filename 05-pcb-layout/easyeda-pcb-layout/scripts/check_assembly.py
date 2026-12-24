@@ -80,9 +80,31 @@ def measure(b, moves=None, clearance=0):
 def match_pack(board, pack, tol=0.01):
     """Compare same-view F.Cu footprints in mm. A global offset or Y inversion is permitted."""
     native = {c["designator"]: c for c in board["components"]}
+    if not pack.get("parts"):
+        return ["缺少封装几何"]
     plan = {c["ref"]: c for c in pack["parts"]}
     if set(native) != set(plan) or len(plan) != len(pack["parts"]) or not plan:
-        raise ValueError("器件清单与原生板不一致")
+        return ["器件清单与原生板不一致"]
+
+    def finite(items):
+        return all(type(a) in (float, int) and math.isfinite(a) for a in items)
+
+    incomplete = []
+    for k, c in native.items():
+        v = plan[k]
+        box = c.get("bbox") or {}
+        rect = v.get("rect")
+        if (
+            not finite(c.get(key) for key in ("x", "y", "rotation"))
+            or not finite(v.get(key) for key in ("x", "y", "rot"))
+            or not finite(box.get(key) for key in ("minX", "minY", "maxX", "maxY"))
+            or not isinstance(rect, (list, tuple))
+            or len(rect) != 4
+            or not finite(rect)
+        ):
+            incomplete.append(k)
+    if incomplete:
+        return sorted(incomplete)
 
     def examine(sign):
         offsets = []

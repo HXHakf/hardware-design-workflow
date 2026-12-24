@@ -23,7 +23,21 @@ def inspect(board, allowed):
     extra = []
     printed = []
     hidden = 0
+    unverified = []
     for t in labels:
+        flags = [("visible", "visibilityAvailability")]
+        if t.get("Kind") == "attribute":
+            flags.append(("keyVisible", "keyVisibilityAvailability"))
+        if (
+            t.get("Kind") not in ("attribute", "string", "text")
+            or t.get("Layer") not in (3, 4)
+            or any(
+                t.get(status) != "available" or type(t.get(flag)) is not bool
+                for flag, status in flags
+            )
+        ):
+            unverified.append([t.get("Layer"), t.get("Text")])
+            continue
         if t.get("visible") is False and not t.get("keyVisible"):
             if t in design:
                 hidden += 1
@@ -59,6 +73,7 @@ def inspect(board, allowed):
     return dict(
         passed=complete
         and hidden == len(refs)
+        and not unverified
         and not extra
         and not missing
         and not more
@@ -67,6 +82,7 @@ def inspect(board, allowed):
         fourQuarterArcs=rounded,
         arcs=arcs,
         hiddenDesignators=hidden,
+        unverified=unverified,
         parts=len(refs),
         visibleCount=len(printed),
         extra=extra,

@@ -22,6 +22,8 @@ def main():
     files = [a.pack, a.constraints, a.plan]
     data = [f.read_bytes() for f in files]
     q, c, w = map(json.loads, data)
+    if w is None:
+        raise ValueError("线宽计划不可为空")
     width = audit(q, plan=w)
     if not c.get("nets") or not set(w).issubset(c["nets"]):
         raise ValueError("缺网络分类")
@@ -46,13 +48,37 @@ def main():
     )
     assembly = None
     r["assemblyStatus"] = "not_checked"
+    r["sourceStatus"] = "not_checked"
+    r["limitations"] = q.get("limitations") or []
     if a.native_board:
         from check_assembly import match_pack, measure
 
         raw = a.native_board.read_bytes()
         board = json.loads(raw)
         assembly = measure(board, clearance=a.clearance_mm)
+        source = q.get("source")
+        if (
+            isinstance(source, dict)
+            and source.get("backend") == "lceda-pro"
+            and (board.get("capture") or {}).get("backend") == "lceda-pro"
+        ):
+            from engineering_inputs import build_inputs
+
+            expected, _ = build_inputs(board)
+            keys = ("source", "nets", "layers", "limitations")
+            same = all(q.get(k) == expected[k] for k in keys)
+            # Older official exports omitted parts. Only derive them after source
+            # and copper replay match, never by trusting a pasted fingerprint.
+            if same and "parts" not in q:
+                q = {**q, "parts": expected["parts"]}
+            r["sourceStatus"] = (
+                "matched" if same and q.get("parts") == expected["parts"] else "mismatch"
+            )
+        else:
+            r["sourceStatus"] = "unverified"
         assembly["packMismatch"] = match_pack(board, q)
+        if r["sourceStatus"] != "matched":
+            assembly["packMismatch"].append("原生来源未核实或走线数据与重放不一致")
         if assembly["packMismatch"]:
             assembly["passed"] = False
             print("预览与原生的摆位或外框不符", assembly["packMismatch"])
@@ -75,6 +101,7 @@ def main():
         not clean
         or review
         or width["review_needed"]
+        or r["limitations"]
         or r["assemblyStatus"] != "screen_clear"
         or r["inductorStatus"] == "review"
     )

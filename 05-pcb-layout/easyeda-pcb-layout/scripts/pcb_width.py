@@ -21,6 +21,8 @@ def audit(pack, escape=1.0, plan=None):
         or not math.isfinite(escape)
     ):
         raise ValueError("需要完整 copper-pack 和有效的颈缩长度")
+    if "layers" in pack and (not isinstance(pack["layers"], list) or not pack["layers"]):
+        raise ValueError("铜层清单异常")
     if plan is not None:
         if not isinstance(plan, dict) or not all(
             isinstance(xs, list)
@@ -50,6 +52,7 @@ def audit(pack, escape=1.0, plan=None):
             if (
                 type(s[0]) is not int
                 or s[0] < 0
+                or ("layers" in pack and s[0] >= len(pack["layers"]))
                 or not all(math.isfinite(f) for f in s[:6])
                 or s[5] <= 0
                 or (s[1:3] == s[3:5] and not s[6])
@@ -154,9 +157,10 @@ def main():
     a.add_argument("--escape", type=float, default=1)
     args = a.parse_args()
     data = args.pack.read_bytes()
-    report = audit(
-        json.loads(data), args.escape, json.loads(args.plan.read_bytes()) if args.plan else None
-    )
+    plan = json.loads(args.plan.read_bytes()) if args.plan else None
+    if args.plan and plan is None:
+        raise ValueError("线宽计划不可为空")
+    report = audit(json.loads(data), args.escape, plan)
     report["input_sha256"] = hashlib.sha256(data).hexdigest()
     with args.out.open("x", encoding="utf-8") as out:
         out.write(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
