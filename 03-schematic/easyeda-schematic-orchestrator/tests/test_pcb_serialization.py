@@ -81,6 +81,19 @@ class BoardPersistence(TestCase):
                 n[-1][2]['pourFill'][0][k]=v
                 self.deny(encode(n))
 
+    def test_unicode_label_separators_do_not_split_native_records(self):
+        title = "电源\u0085A\u2028B\u2029C||D"
+        header = json.dumps(dict(id='label',type='STRING',ticket=1))
+        record = header+'||'+json.dumps(dict(text=title),ensure_ascii=False)+'|'
+        for ending in ('', '\n', '\r\n'):
+            body = record + ending
+            self.assertEqual(pcb_serialization.compare_pcb(body, body)['roundedNumbers'], 0)
+
+    def test_incomplete_final_record_cannot_pass_on_repeated_input(self):
+        self.deny(self.body[:-1])
+        with self.assertRaises(OfficialError):
+            pcb_serialization.compare_pcb(self.body[:-1], self.body[:-1])
+
     def test_malformed_sources_are_refused(self):
         for data in ('', '  ', self.body.replace('10,', 'NaN,'), self.body.replace('"startX":', '"startX": 1, "startX":'),
                      self.body.replace('"startX": 10', '"startX": 1e9999')):

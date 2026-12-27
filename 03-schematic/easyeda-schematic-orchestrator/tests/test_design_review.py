@@ -201,6 +201,47 @@ class DesignReviewTests(unittest.TestCase):
         with self.assertRaises(Refused):
             bom_status(dict(d, bom=[dict(d['bom'][0], external=True), *d['bom'][1:]]), {'source': {}})
 
+    def test_direct_bom_comparisons_refuse_ambiguous_or_missing_selections(self):
+        _, design = self.fixture()
+        for rows in ([], design["selections"][1:], design["selections"]*2):
+            broken = dict(design, selections=rows)
+            with self.subTest(rows=len(rows)), self.assertRaises(Refused):
+                compare_bom_costs([design, broken])
+
+    def test_unrepresentable_amounts_are_rejected_and_zero_quotes_are_explicit(self):
+        _, design = self.fixture()
+        for field in ('unit_price', 'batch_fees', 'binding_budget'):
+            bad = deepcopy(design)
+            if field == 'unit_price':
+                bad['bom'][0]['quote'][field] = 10**450
+            elif field == 'batch_fees':
+                bad[field] = [dict(category='freight', amount=10**450, currency='CNY',
+                                   queried_at='2026-01-01', source_id='source')]
+            else:
+                bad[field] = dict(amount=10**450, currency='CNY')
+            with self.subTest(field=field), self.assertRaises(Refused):
+                bom_status(bad, {'source':{}})
+        design['binding_budget'] = dict(amount=0, currency='CNY')
+        for row in design['bom']:
+            row['quote']['unit_price'] = 0
+        self.assertEqual(bom_status(design, {'source':{}})['known_subtotal'], {'CNY':0})
+        design['bom'][0]['quote'] = None
+        with self.assertRaisesRegex(Refused, 'unknown quotes'):
+            bom_status(design, {'source':{}})
+
+    def test_cost_basis_missing_empty_and_same_file(self):
+        from eso.bom_cost import cost_basis
+        checked = {'review_mode':'new', 'design':{}}
+        bom, net = self.root/'bom.tsv', self.root/'board.enet'
+        net.write_text('test')
+        with self.assertRaisesRegex(Refused, 'missing export'):
+            cost_basis(checked, bom, net)
+        bom.touch()
+        with self.assertRaisesRegex(Refused, 'empty'):
+            cost_basis(checked, bom, net)
+        with self.assertRaisesRegex(Refused, 'distinct'):
+            cost_basis(checked, net, net)
+
     def test_cost_evidence_detects_stale_exports_without_granting_permission(self):
         r, d = self.fixture()
         self.contract_cli(self.publish(r, d))

@@ -4,23 +4,28 @@
 import argparse
 import hashlib
 import json
+import sys
 from pathlib import Path
 
+from desktop_online import read_json
 from pcb_inductor import screen
 from pcb_width import audit, rl
 
 
 def replay_source(board, pack):
     """Rebuild the projection from the board. A copied source digest alone proves nothing."""
-    source = pack.get("source")
-    if not (isinstance(source, dict) and source.get("backend") == "lceda-pro"
-            and (board.get("capture") or {}).get("backend") == "lceda-pro"):
-        return pack, "unverified", ["source"], False
+    from official_board import capture_issues
     from engineering_inputs import build_inputs
 
+    invalid = capture_issues(board)
+    if invalid:
+        return pack, "unverified", invalid, False
+    source = pack.get("source")
+    if not isinstance(source, dict) or source.get("backend") != "lceda-pro":
+        return pack, "unverified", ["source"], False
     expected, _ = build_inputs(board)
     differences = ["source." + key for key, value in expected["source"].items()
-                   if source.get(key) != value]
+                   if key not in source or type(source[key]) is not type(value) or source[key] != value]
     if source.keys() - expected["source"].keys():
         differences.append("source")
     # JSON booleans, numbers and absent fields must not be interchangeable. Key order is immaterial.
@@ -49,7 +54,7 @@ def main():
         raise FileExistsError("请给本次复核单独的输出目录")
     files = [a.pack, a.constraints, a.plan]
     data = [f.read_bytes() for f in files]
-    q, c, w = map(json.loads, data)
+    q, c, w = map(read_json, data)
     if w is None:
         raise ValueError("线宽计划不可为空")
     width = audit(q, plan=w)
@@ -84,15 +89,19 @@ def main():
         from check_assembly import match_pack, measure
 
         raw = a.native_board.read_bytes()
-        board = json.loads(raw)
+        board = read_json(raw)
         assembly = measure(board, clearance=a.clearance_mm)
         q, r["sourceStatus"], r["sourceDifferences"], r["partsReconstructed"] = replay_source(board, q)
         assembly["packMismatch"] = match_pack(board, q)
+        assembly["sourceStatus"] = r["sourceStatus"]
+        assembly["sourceDifferences"] = r["sourceDifferences"]
         if r["sourceStatus"] != "matched":
-            assembly["packMismatch"].append("同版核对未通过 " + ", ".join(r["sourceDifferences"]))
+            assembly["passed"] = False
+            reason = "来源证据不足" if r["sourceStatus"] == "unverified" else "原生重放与输入不一致"
+            print(reason, ", ".join(r["sourceDifferences"]))
         if assembly["packMismatch"]:
             assembly["passed"] = False
-            print("来源、走线或摆位待核对", assembly["packMismatch"])
+            print("摆位或封装外框待核对", assembly["packMismatch"])
         assembly["boardSha256"] = hashlib.sha256(raw).hexdigest()
         r["inputs"]["native_board"] = assembly["boardSha256"]
         r["assemblyStatus"] = "screen_clear" if assembly["passed"] else "review"
@@ -100,8 +109,9 @@ def main():
     elif a.clearance_mm:
         p.error("净距复核需要 --native-board")
     inductors = screen(q, [rl.norm_net(n) for n in q["nets"]], route["classes"], c.get("roles"))
-    if assembly is not None and assembly["packMismatch"]:
-        inductors["unverified"].append("原生封装与本次布线输入不一致")
+    if assembly is not None and (assembly["packMismatch"] or r["sourceStatus"] != "matched"):
+        inductors["unverified"].append("原生来源未核实" if r["sourceStatus"] == "unverified"
+                                       else "原生封装或走线重放与本次输入不一致")
         inductors["status"] = "review"
     r["inductorStatus"] = inductors["status"]
     r["inductorHits"] = inductors["hitCount"]
@@ -142,4 +152,7 @@ def main():
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except (ValueError, OSError, KeyError, TypeError) as error:
+        sys.exit(f"PCB 复核未完成 {error}")

@@ -7,6 +7,8 @@ import math
 import sys
 from pathlib import Path
 
+from desktop_online import read_json
+
 
 def inspect(board, allowed):
     contour = board["outline"]["nativePath"]
@@ -97,7 +99,7 @@ if __name__ == "__main__":
     for k in ("board", "required", "out"):
         p.add_argument(k, type=Path)
     a = p.parse_args()
-    r = inspect(json.loads(a.board.read_bytes()), json.loads(a.required.read_bytes()))
+    r = inspect(read_json(a.board.read_bytes()), read_json(a.required.read_bytes()))
     with a.out.open("x", encoding="utf-8") as out:
         out.write(json.dumps(r, ensure_ascii=False, indent=2) + "\n")
     print(

@@ -4,6 +4,7 @@ from copy import deepcopy
 import hashlib
 import json
 from pathlib import Path
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -13,8 +14,10 @@ PCB = Path(__file__).resolve().parents[1] / "05-pcb-layout/easyeda-pcb-layout"
 
 def check_quality(scripts, quality, folder):
     """Use the target's actual offline exporter and checker, including symlinked installs."""
-    sys.path.insert(0, str(PCB / "tests"))
-    from synthetic_route import routed_board
+    # Hold the input constant across source and installed versions. Older installations
+    # may ship the commands and assets without their test suite.
+    fixture = PCB / "tests/synthetic_route.py"
+    routed_board = runpy.run_path(str(fixture))["routed_board"]
 
     def save(name, data):
         path = folder / name
@@ -39,14 +42,16 @@ def check_quality(scripts, quality, folder):
     if len(pack.get("parts", [])) != 2:
         raise ValueError("The installed routing export needs both measured footprints")
 
-    def verify(case, snapshot, data, mismatch=None):
+    def verify(case, snapshot, data, mismatch=None, *, unverified=False):
         source = save("input.json", snapshot)
         copper = save("routing.json", data)
         out = folder / case
         run(quality / "check_board.py", copper, classes, plan, out, "--native-board", source,
             expected=int(bool(mismatch)))
         result = json.loads((out / "summary.json").read_bytes())
-        if (result["sourceStatus"] != ("mismatch" if mismatch else "matched")
+        required = "unverified" if unverified else "mismatch" if mismatch else "matched"
+        if (result["sourceStatus"] != required
+                or result["partsReconstructed"] is not (not mismatch and "parts" not in data)
                 or result["reviewNeeded"] is not bool(mismatch)
                 or result["assemblyStatus"] != ("review" if mismatch else "screen_clear")
                 or result["inputs"]["native_board"] != hashlib.sha256(source.read_bytes()).hexdigest()
@@ -55,6 +60,16 @@ def check_quality(scripts, quality, folder):
 
     verify("paired", board, pack)
     verify("old-export", board, {k: v for k, v in pack.items() if k != "parts"})
+    invalid = deepcopy(board)
+    invalid["capture"]["projectUuid"] = None
+    legacy = {k: v for k, v in deepcopy(pack).items() if k != "parts"}
+    del legacy["source"]["projectUuid"]
+    verify("invalid-legacy-source", invalid, legacy, "capture.projectUuid", unverified=True)
+    bad = folder / "invalid-export.json"
+    run(scripts / "official_pcb.py", "local-dfm", "--offline", "--board", save("bad-id.json", invalid),
+        "--routing-pack-out", bad, "--out", folder / "invalid-dfm.json", expected=1)
+    if bad.exists():
+        raise ValueError("A malformed native identity produced a routing pack")
     other = deepcopy(board)
     other["outline"]["points"][1][0] += 10
     other["outline"]["points"][2][0] += 10
@@ -68,7 +83,7 @@ def check_quality(scripts, quality, folder):
     changed = deepcopy(pack)
     changed["parts"][0]["x"] += 1
     verify("changed-part", board, changed, "parts")
-    print("PASS: offline PCB export, matching and legacy replay. Wrong outline, document, route and placement blocked.")
+    print("PASS: offline PCB export, matching and legacy replay. Wrong outline, document, route, placement and incomplete identity blocked.")
 
 
 def check(skill, folder, quality=None):

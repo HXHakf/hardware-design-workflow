@@ -8,6 +8,8 @@ import json
 import math
 from pathlib import Path
 
+from desktop_online import read_json
+
 S = 0.0254
 
 
@@ -145,8 +147,8 @@ def run():
     opt = p.parse_args()
     raw = opt.board.read_bytes()
     report = measure(
-        json.loads(raw),
-        json.loads(opt.translate_mm.read_bytes()) if opt.translate_mm else {},
+        read_json(raw),
+        read_json(opt.translate_mm.read_bytes()) if opt.translate_mm else {},
         opt.clearance_mm,
     )
     report["boardSha256"] = hashlib.sha256(raw).hexdigest()

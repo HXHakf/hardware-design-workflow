@@ -2,6 +2,7 @@
 from datetime import datetime
 from decimal import Decimal
 import math
+import sys
 from pathlib import Path
 
 from .core import Refused, digest, file_digest
@@ -13,7 +14,8 @@ def require(condition, message):
 
 
 def money(value):
-    require(type(value) in (int, float) and value >= 0 and math.isfinite(value), 'invalid amount')
+    # Compare to the output range directly. math.isfinite() first casts Python ints to float.
+    require(type(value) in (int, float) and 0 <= value <= sys.float_info.max, 'invalid amount')
     return Decimal(str(value))
 
 
@@ -105,12 +107,18 @@ def batch_cost(design, sources):
 def cost_basis(checked, bom, netlist, previous=None):
     """Bind the reviewed price basis to the two native exports, without claiming their semantic parity."""
     require(checked['review_mode'] == 'new', 'a reviewed BOM and design are required')
-    require(bom and netlist and not Path(bom).samefile(netlist), 'provide distinct BOM and netlist exports')
-    for path in (bom, netlist):
-        require(Path(path).is_file() and Path(path).stat().st_size, 'empty or missing export')
+    require(bom and netlist, 'provide distinct BOM and netlist exports')
+    bom, netlist = Path(bom), Path(netlist)
+    try:
+        for path in (bom, netlist):
+            require(path.is_file() and path.stat().st_size, 'empty or missing export')
+        require(not bom.samefile(netlist), 'provide distinct BOM and netlist exports')
+        bom_hash, net_hash = file_digest(bom), file_digest(netlist)
+    except OSError as exc:
+        raise Refused('design review: could not read both exports') from exc
     design = checked['design']
     basis = {k: design[k] for k in ('build_quantity', 'bom', 'batch_fees', 'binding_budget') if k in design}
-    fields = dict(bom_sha256=file_digest(bom), netlist_sha256=file_digest(netlist),
+    fields = dict(bom_sha256=bom_hash, netlist_sha256=net_hash,
                   quote_basis_sha256=digest(basis))
     current = digest(fields)
     if previous is not None:

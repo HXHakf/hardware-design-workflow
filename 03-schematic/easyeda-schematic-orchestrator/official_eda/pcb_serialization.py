@@ -25,9 +25,10 @@ def parse(source):
         return json.loads(text, object_pairs_hook=unique, parse_constant=finite, parse_float=finite)
 
     require(isinstance(source, str) and source.strip(), "Missing PCB body")
-    lines = source.splitlines()
-    for index, line in enumerate(lines):
-        require(line.endswith("|") or index == len(lines)-1, "Incomplete record")
+    # U+0085, U+2028 and U+2029 are valid inside JSON strings. Only physical newlines delimit records.
+    lines = source.replace("\r\n", "\n").replace("\r", "\n").removesuffix("\n").split("\n")
+    for line in lines:
+        require(line.endswith("|"), "Incomplete record")
         header, separator, body = line.removesuffix("|").partition("||")
         require(separator and header and body, "Malformed record")
         yield decode(header), decode(body)

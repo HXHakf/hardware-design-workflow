@@ -17,7 +17,7 @@ class SheetLayout(TestCase):
         for canvas in (dict(default, width=2200), dict(default, name="A3")):
             with self.assertRaises(OfficialError):
                 check(canvas, frames)
-        for bad in ([700, 600, 850, 700], [320, 160, 560, 560], [35, 40, 39, 95], [40, 40, True, 120]):
+        for bad in ([490, 120, 495, 180], [700, 600, 850, 700], [320, 160, 560, 560], [35, 40, 39, 95], [40, 40, True, 120]):
             with self.subTest(box=bad), self.assertRaises(OfficialError):
                 check(default, frames + [bad])
         with self.assertRaises(OfficialError):

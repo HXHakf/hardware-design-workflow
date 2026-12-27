@@ -27,21 +27,29 @@ def check_fab_revision(page):
         "silkGraphics": {"status": "incomplete", "sides": {"top": {"rows": [], "reasons": []}, "bottom": {"rows": [], "reasons": []}}},
     }
     model = {"project": "fixture", "bounds": None, "outline": [], "rows": [], "counts": {}}
-    for field in ("editorSourceBodySha256", "localBoardContentSha256", "semanticSha256", None):
+    for field, capture, mode, kind in (
+        ("editorSourceBodySha256", "online", "全在线采集", "原生正文"),
+        ("localBoardContentSha256", "half_offline", "半离线采集", "本地板内容"),
+        ("localBoardContentSha256", "OFFLINE", "离线采集", "本地板内容"),
+        ("semanticSha256", "ONLINE", "全在线采集", "历史语义"),
+        ("semanticSha256", "unknown", "采集模式未记录", "历史语义"),
+        (None, None, "采集模式未记录", ""),
+    ):
         digest = "a" * 64 if field else ""
-        model["summary"] = {**summary, **({field: digest} if field else {})}
+        model["summary"] = {**summary, "workMode": capture, **({field: digest} if field else {})}
         if field == "editorSourceBodySha256":
-            model["summary"].update(localBoardContentSha256="b"*64, workMode="online",
+            model["summary"].update(localBoardContentSha256="b"*64,
                                     gerber={**summary["gerber"], "drills": {"round": 7, "slots": 2}})
         page.set_content(template.substitute(
             data=json.dumps(model), masks="", artwork="", styles="",
             script=(assets / "js/fab-review.js").read_text(encoding="utf-8")))
         assert page.locator("#revision").get_attribute("title") == digest
+        assert page.locator("#revision").get_attribute("data-kind") == kind
+        assert not page.locator("#mirror").is_checked()
         assert page.locator("#revision").inner_text() == "PCB 版次 " + (digest[:12] or "未提供")
         assert page.locator("#verdict").inner_text() == "打样受阻"
         assert page.locator("#empty-art").is_visible()
-        mode = "全在线采集" if field == "editorSourceBodySha256" else "采集模式未记录"
-        assert mode in page.locator("#client").inner_text()
+        assert page.locator("#client").inner_text().split(" · ")[-1] == mode
         if field == "editorSourceBodySha256":
             assert page.locator("label.layer:has(input[data-layer=drl]) small").inner_text() == "9"
         page.locator("#bottom").click()
@@ -49,6 +57,9 @@ def check_fab_revision(page):
         assert "从底面观察" in page.locator("#orientation").inner_text()
         page.locator("#mirror").uncheck()
         assert "从顶面观察" in page.locator("#orientation").inner_text()
+        page.locator("#top").click()
+        page.locator("#bottom").click()
+        assert not page.locator("#mirror").is_checked()
 
 
 def run(out):

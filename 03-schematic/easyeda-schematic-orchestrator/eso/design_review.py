@@ -89,6 +89,16 @@ def bom_status(design, sources):
     builds = design.get('build_quantity')
     _require(type(builds) is int and builds > 0, 'positive build_quantity required')
     components = {c['id']: c for c in design['electrical_intent']['components']}
+    # Direct comparisons also use this function, without the full design-review pass.
+    selected = {}
+    for selection in _rows(design.get('selections'), 'selections', nonempty=False):
+        own = selection.get('component_ids')
+        _require(isinstance(own, list) and own, 'selection component_ids required')
+        for cid in own:
+            _require(_text(cid) and cid in components and cid not in selected,
+                     'duplicate or unknown BOM selection')
+            selected[cid] = selection
+    _require(set(selected) == set(components), 'missing BOM selection')
     covered = set()
     for row in _rows(design.get('bom'), 'bom'):
         ids = row.get('component_ids')
@@ -100,8 +110,8 @@ def bom_status(design, sources):
         _require(type(quantity) is int and quantity > 0 and (not ids or quantity == len(ids)), 'BOM quantity differs from inventory')
         _references(row, sources)
         for cid in ids:
-            selection = next(s for s in design['selections'] if cid in s['component_ids'])
-            _require((row['model'], row['package']) == (selection['model'], selection['package']), 'BOM selection model/package mismatch')
+            selection = selected[cid]
+            _require((row['model'], row['package']) == (selection.get('model'), selection.get('package')), 'BOM selection model/package mismatch')
         covered.update(ids)
     _require(covered == set(components), 'BOM missing necessary peripheral/component')
     return batch_cost(design, sources)

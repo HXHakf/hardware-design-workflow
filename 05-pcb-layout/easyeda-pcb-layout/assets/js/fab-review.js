@@ -16,7 +16,7 @@
     ['板框', 'gko', 'gko', true], ['钻孔 / 槽孔', 'drl', 'drl', true],
   ];
   const choices = new Map();
-  let bottom = false, zoom = 1, cx = centreX, cy = centreY;
+  let bottom = false, mirrorBottom = true, zoom = 1, cx = centreX, cy = centreY;
   let selected = null, selectedSilk = null, drag = null;
   const silk = summary.silkGraphics;
   const silkState = {overlap:'笔画与图形重叠', review:'边界相遇，需复核', unverified:'未核实', screened:'未见重叠'};
@@ -70,6 +70,7 @@
     el('top').setAttribute('aria-pressed', String(!bottom));
     el('bottom').setAttribute('aria-pressed', String(bottom));
     el('mirror').disabled = !bottom;
+    el('mirror').checked = bottom && mirrorBottom;
     el('orientation').textContent = (bottom ? '底面' : '顶面') +
       (mirror() ? ' · 从底面观察（镜像）' : ' · 从顶面观察');
     for (const ext of Object.keys(data.counts)) el('layer-' + ext).setAttribute('display', 'none');
@@ -124,7 +125,12 @@
   const revision = summary.editorSourceBodySha256 || summary.localBoardContentSha256 || summary.semanticSha256;
   el('revision').textContent = 'PCB 版次 ' + (revision ? revision.slice(0, 12) : '未提供');
   el('revision').title = revision || '';
-  const workMode = {online: '全在线', half_offline: '半离线', offline: '离线'}[summary.workMode];
+  const kind = summary.editorSourceBodySha256 ? '原生正文'
+    : summary.localBoardContentSha256 ? '本地板内容' : summary.semanticSha256 ? '历史语义' : '';
+  el('revision').dataset.kind = kind;
+  el('revision').setAttribute('aria-label', kind ? kind + '摘要 ' + revision : '未提供版次摘要');
+  const workMode = new Map([['online', '全在线'], ['half_offline', '半离线'], ['offline', '离线']])
+    .get(typeof summary.workMode === 'string' ? summary.workMode.toLowerCase() : '');
   el('client').textContent = '嘉立创 EDA 专业版 ' + summary.desktopVersion + ' · ' +
     (workMode ? workMode + '采集' : '采集模式未记录');
   el('empty-art').hidden = !!data.bounds;
@@ -222,7 +228,10 @@
   }
   el('top').onclick = () => setSide(false);
   el('bottom').onclick = () => setSide(true);
-  el('mirror').onchange = drawLayers;
+  el('mirror').onchange = () => {
+    if (bottom) mirrorBottom = el('mirror').checked;
+    drawLayers();
+  };
   el('fit').onclick = fit;
   function changeZoom(factor, anchor) {
     const next = Math.max(0.5, Math.min(64, zoom * factor));

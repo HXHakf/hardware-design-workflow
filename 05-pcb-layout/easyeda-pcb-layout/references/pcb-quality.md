@@ -32,17 +32,19 @@ python3 scripts/check_markings.py board.json required.json markings-01.json
 
 ## 判断两份数据能否合用
 
-从同一次保存重开后的原生回读生成输入。以下两条命令全程离线。`--offline` 仅读取快照。先检查 `dfm.json` 中的发现和缺测，再看走线、摆位与装配。
+从同一次保存重开后的原生回读生成输入。工程、文档和会话编号应为非空字符串，窗口与会话应一致，正文摘要须为 64 位十六进制。原生快照缺失这些证据时拒绝导出，不能用旧包补字段。发现重复 JSON 键时应核对原始采集并重新导出。以下两条命令全程离线。`--offline` 仅读取快照。先检查 `dfm.json` 中的发现和缺测，再看走线、摆位与装配。
 
 ```sh
 python3 scripts/official_pcb.py local-dfm --offline --board board.json --routing-pack-out copper-pack.json --out dfm.json
 python3 scripts/check_board.py copper-pack.json constraints.json widths.json review-02 --native-board board.json
 ```
 
-- `sourceStatus=matched` 表示原生项目、文档、正文摘要、板内容和完整走线投影匹配。旧版缺封装数据时，只有其余来源、格式、层序、限制与走线均相符才从原生板补全，并标记 `partsReconstructed=true`。
+- `sourceStatus=matched` 表示原生项目、文档、正文摘要、板内容和完整走线投影匹配。`unverified` 表示缺少可信来源，`mismatch` 表示重放时发现差异。装配报告同时保留来源状态，`packMismatch` 只记录封装几何问题。旧版缺封装数据时，只有其余来源、格式、层序、限制与走线均相符才从原生板补全，并标记 `partsReconstructed=true`。
 - `sourceDifferences` 定位具体差异。`source.documentUuid` 指向图板身份，`source.localBoardContentSha256` 涉及板框、器件或其他板内容，`nets` 指向走线和焊盘，`parts` 指向封装位置和外框。`mismatch` 或 `unverified` 不通过同版核对。保留原文件，重新采集配套数据，勿手改摘要。
 - 省略原生快照时只做局部检查，`sourceStatus=not_checked`。几何评分再高也不能替代同版核验。`reviewNeeded` 仍为真时请逐条复核。按原生外框和结构要求另查插拔、线束与装配净距，底层标记在制造审阅页切换到底面确认观察方向。
 
 ## 核对保存与重开的正文
 
-在原理图模块的 Python 环境中，对同一工程和 PCB 的两次原生正文执行 `python -m official_eda.pcb_serialization saved.body reopened.body`。输入是去掉文档头的原生记录，保留原始文件和身份信息。只有同一器件内的焊盘网络记录换序、铺铜路径数值尾差不超过 1e-9 原单位等受限差异可进入复核。遇到正文规范化，另开独立会话再读一次，附 `--repeat repeated.body`，要求与首次重开正文完全一致。此命令只比较传入内容，不能核实会话独立性或代替原生复验。
+在原理图模块的 Python 环境中，对同一工程和 PCB 的两次原生正文执行 `python -m official_eda.pcb_serialization saved.body reopened.body`。输入是去掉文档头的原生记录，保留原始文件和身份信息。每条记录包含 `||` 分隔的头与数据，最后一条也应有结束符 `|`。正文末尾缺失时取回完整原件，不能手工补齐。只有同一器件内的焊盘网络记录换序、铺铜路径数值尾差不超过 1e-9 原单位等受限差异可进入复核。遇到正文规范化，另开独立会话再读一次，附 `--repeat repeated.body`，要求与首次重开正文完全一致。此命令只比较传入内容，不能核实会话独立性或代替原生复验。
+
+`tools/check_pcb_entry.py --skill <安装目录>` 使用仓库内固定的合成输入，调用指定目录实际安装的导出、检查和写回计划命令。这样可以比较不同安装版本，也能覆盖未分发测试夹具的安装包。制造预览中的版次按原生正文、本地板内容、历史语义摘要的顺序选用。比较摘要前先核对属于哪一类。

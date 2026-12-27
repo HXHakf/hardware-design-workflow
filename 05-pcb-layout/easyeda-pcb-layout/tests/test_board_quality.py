@@ -143,6 +143,10 @@ class BoardQuality(unittest.TestCase):
             status, r = run("unverified", {k: v for k, v in pack.items() if k != "source"})
             self.assertEqual(status, 1)
             self.assertEqual(r["sourceStatus"], "unverified")
+            details = json.loads((root / "unverified" / "assembly.json").read_bytes())
+            self.assertEqual(details["sourceStatus"], "unverified")
+            self.assertFalse(details["passed"])
+            self.assertEqual(details["packMismatch"], [])
             self.assertTrue(r["reviewNeeded"])
             with patch.dict(board["outline"], {"points": [[0, 0], [410, 0], [410, 300], [0, 300]]}):
                 status, r = run("other", pack)
