@@ -8,6 +8,11 @@
 4. [PCB 布局 HTML 预览](04-pcb-html-preview/easyeda-pcb-preview/SKILL.md) 从已有 PCB 快照生成交互页和候选摆位。
 5. [PCB Layout](05-pcb-layout/easyeda-pcb-layout/SKILL.md) 核验已选候选和写入范围，使用桌面官方 CLI 在已核对的本地副本或在线分支写回并复验。按授权继续局部布线或双层板制造文件检查。
 
+## 工程入口
+
+- 本地工程、显式分支和个人默认在线工程按实际模式分别处理，先核对工程、Board、图页和权限。个人默认全在线绘图按[在线操作说明](03-schematic/easyeda-schematic-orchestrator/references/online-design.md)使用 `eso-online` 和 `pcb-online`。保持用户已有窗口和未保存内容，账号、版本、会话或正文变化立即停止对应写入。
+- 已有原生快照可在阶段 05 用 `preview.py --auto-constraints` 提出器件归属建议。人工角色、锁定、禁布区等约束优先。查 [PCB 设计规范](05-pcb-layout/easyeda-pcb-layout/references/pcb-design.md) 复核板框、连接器、线宽、功率电感、丝印及回流。自动约束只用于辅助试排，自动布线需用户明确要求。
+
 ## 按委托范围推进
 
 先查已有资料和用户原话，分清使用场景、硬约束和本次交付点。方向未定时，说明一个会改变设计的具体取舍，推荐可验证的做法。可以先试排或比较共同部分。方向已定时直接推进，缺项只影响依赖它的步骤。

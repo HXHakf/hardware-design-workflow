@@ -240,7 +240,7 @@ def evaluate(requirements, require_target=False):
             **({'knowledge': knowledge_report} if knowledge_report is not None else {})}
 
 
-def contract_from(requirements, target=None, *, local_write=None):
+def contract_from(requirements, target=None, *, local_write=None, online_write=None):
     report = evaluate(requirements)
     if not report['ready']: raise Refused('requirements incomplete: ' + str(report['questions'] or report['selection_tasks'] or report['errors']))
     contract = {'schema_version': 1, 'requirements': report['values'], 'defaults': report['defaults'],
@@ -250,6 +250,11 @@ def contract_from(requirements, target=None, *, local_write=None):
         contract['design_evidence'] = report['evidence']
     if 'knowledge' in report:
         contract['knowledge_evidence'] = report['knowledge']['evidence']
+    if online_write is not None:
+        if local_write is not None or not target or report.get("review_mode")!="new" or set(target)!={"project_uuid","document_uuid","project_name"}:
+            raise Refused("supply an independently reviewed design and the exact three target identity fields")
+        contract["scope"]="approved-personal-page"
+        target={**target, "online_write":online_write}
     if local_write is not None:
         if not target or report.get("review_mode") != "new":
             raise Refused("local writing requires an exact target and independent design review")
@@ -304,6 +309,11 @@ def contract_summary(contract):
     from .design_review import design_summary
     lines += design_summary(contract)
     target = contract.get('target')
+    if target and "online_write" in target:
+        b=target["online_write"]
+        lines += ["", "全在线个人工程默认编辑版本", f"- 工程 {target['project_name']} / {target['project_uuid']}",
+                  f"- 板 {b['board_uuid']}，图页 {target['document_uuid']}，关联 PCB {b['pcb_uuid']}",
+                  f"- 指令出处 {b['decision_ref']}。首放仅限空白页，续作须验证归属和前版回读。"]
     if target and 'local_write' in target:
         local = target['local_write']
         lines.extend(['', '本地写入范围（请核对）',

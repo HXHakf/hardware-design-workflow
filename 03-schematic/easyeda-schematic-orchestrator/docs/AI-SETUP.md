@@ -2,7 +2,7 @@
 
 仓库：https://github.com/HXHakf/hardware-design-workflow
 
-本项目部署的是**本机 Skill + Python CLI**，没有网站、服务端、模型 API Key 配置或云端 EDA。
+本项目在本机部署 Skill 和 Python CLI，无须额外模型密钥。原理图安装器提供 `eso`、`eso-online` 与 `pcb-online` 三个入口。全在线工程仍通过已登录的官方桌面客户端操作。使用前按[全在线绘图](../references/online-design.md)核实模式和目标。安装阶段 05 后用 `EASYEDA_PCB_SKILL` 指定非默认工具目录。
 宿主 AI（例如 Codex）理解自然语言、查资料、发问和确认；`eso` 管理结构化输入、规则和执行证据。
 现场读写使用嘉立创桌面客户端自带的官方 `LCEDA-Pro` 和公开 `eda.*` API。现有编译器用于本地布局和编译。
 

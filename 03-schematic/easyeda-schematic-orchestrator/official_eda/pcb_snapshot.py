@@ -69,7 +69,12 @@ def pad(row, template=()):
         out["officialHole"] = native
         source_pads = [p for p in template if p.get("num") == row["padNumber"]]
         source_hole = source_pads[0].get("hole") if len(source_pads) == 1 else None
-        if (row["layer"] in (1, 2) and isinstance(source_hole, dict) and
+        if (row["layer"] in (1, 2) and (row.get("pad") or [None])[0]=="POLYGON" and
+                len(source_pads)==1 and source_pads[0].get("layer")==row["layer"] and
+                "hole" in source_pads[0] and source_hole is None):
+            # SDK 4.1.126 returns an inferred circle on custom SMD polygons. Preserve both observations.
+            out.update(hole=None, footprintHoleEvidence=source_hole, sourcePadId=source_pads[0]['id'])
+        elif (row["layer"] in (1, 2) and isinstance(source_hole, dict) and
                 source_hole.get("width") == source_hole.get("height") == 0):
             # Observed SDK quirk on a custom SMD pad. The retained footprint source explicitly has zero hole.
             out.update(hole=None, footprintHoleEvidence=source_hole)
@@ -90,6 +95,13 @@ def pad(row, template=()):
         width, height = (shape[1], shape[1]) if shape[0] == "NGON" else shape[1:3]
         out["width"] = abs(math.cos(angle) * width) + abs(math.sin(angle) * height)
         out["height"] = abs(math.sin(angle) * width) + abs(math.cos(angle) * height)
+    if (isinstance(shape,list) and len(shape)==2 and shape[0]=="POLYGON" and isinstance(shape[1],list)
+            and len(shape[1])>=9 and shape[1][2]=="L" and all(finite(v) for i,v in enumerate(shape[1]) if i!=2)):
+        path=shape[1][:2]+shape[1][3:]
+        if len(path)%2==0 and path[:2]==path[-2:]:
+            pts=list(zip(path[::2],path[1::2]))
+            out["width"]=max(p[0] for p in pts)-min(p[0] for p in pts)
+            out["height"]=max(p[1] for p in pts)-min(p[1] for p in pts)
     return out
 
 

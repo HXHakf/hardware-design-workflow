@@ -86,6 +86,14 @@ def check_scope(contract):
             not value.strip() or value != value.strip()
             for value in (name, target["project_uuid"], target["document_uuid"])):
         raise Refused("target identity differs from the design")
+    if contract["scope"] == "approved-personal-page":
+        import re
+        bind = target["online_write"]
+        ids=[target["project_uuid"],target["document_uuid"],bind["board_uuid"],bind["pcb_uuid"]]
+        if (contract["design_evidence"].get("policy_version") != 1 or len({value.lower() for value in ids}) != 4 or
+                not all(re.fullmatch(r"[a-fA-F0-9]{16,32}", v) for v in ids)
+                or not decision_reference(bind["decision_ref"])):
+            raise Refused("online writing needs a reviewed design and exact personal board, page, PCB and decision")
     if contract["scope"] == "approved-local-page":
         binding = target["local_write"]
         if (contract["design_evidence"].get("policy_version") != 1

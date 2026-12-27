@@ -458,7 +458,7 @@ class Workflow:
         check_confirmation(contract, load(self.root / "approval.json"), evidence_root=self.root)
         if bundle["target"] != contract.get("target"):
             raise Refused("bundle target changed")
-        if contract.get("scope") == "approved-local-page":
+        if contract.get("scope") in ("approved-local-page","approved-personal-page"):
             self.adapter.bind_reviewed_target(contract, load(self.root / "approval.json"), evidence_root=self.root)
         revision = None
         if "revision-proof.json" in bundle["artifacts"]:
@@ -610,6 +610,10 @@ class Workflow:
 def snapshot_fingerprint(snapshot):
     """Ignore transport IDs/timestamps, retain every observed object and circuit datum."""
     data = copy.deepcopy(result(snapshot))
+    ctx=snapshot.get("context",{})
+    if ctx.get("mode")=="online" and ctx.get("publicDefaultToken") and "pagePrimitives" in data:
+        from official_eda.cloudproof import snapshot_data
+        data=snapshot_data(data)
     return digest({"context": {k: snapshot.get("context", {}).get(k) for k in
                                ("projectUuid", "documentUuid", "documentType")}, "result": data})
 

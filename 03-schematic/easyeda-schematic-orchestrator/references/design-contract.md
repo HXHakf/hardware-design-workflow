@@ -16,6 +16,10 @@ contract 同时生成机器 JSON 和中文 .md 确认页。用户看到功能、
 - “你定”“帮我选”在所指范围内启动查证。用 `update` 将待选角色落实为实际型号，保留功能需求，复跑 `assess`。不能把委托语填成型号、删掉待选功能或替用户确认。BOM、手册和符号库逐件复核，独立审阅通过后展示完整版本。只有实际得到同版确认才运行 `confirm`。
 - 逐位号比对实物身份、批准清单和库绑定，恢复和模板同样核对。有适用范围冲突的部分继续离线处理，已明确且独立的部分可以推进。
 
+## 全在线个人页授权
+
+`eso-online contract` 使用 `--online-write-ref`、`--board-uuid` 和 `--pcb-uuid` 绑定个人默认版本。输出 `approved-personal-page` 的合同草案，仍需实际确认。此入口不接受本地路径、现有窗口或显式分支。详见[全在线工程范围、窗口复核和 PCB 成本交接](online-design.md)。
+
 ## 本地页授权
 
 使用授权的本地 `ESO-TEST-*` 空白页时沿用原入口。普通名称仅开放给具备 v1 设计依据和独立审阅的新设计。先从用户原话核实确实允许写该本地文件和页，检查工程名、工程 UUID 和图页 UUID，记录决定出处。`requirements.target_project` 必须与目标名一致。`target.json` 只列 `project_name`、`project_uuid`、`document_uuid`。以实际 `offline` 或 `half_offline` 模式执行，运行目录使用新文件名。

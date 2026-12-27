@@ -49,6 +49,39 @@ class InstallTests(unittest.TestCase):
             self.assertIn("设计", (root / "contract.md").read_text(encoding="utf-8"))
             self.assertTrue(json.loads(result.stdout.decode("utf-8"))["ready"])
 
+    @unittest.skipUnless(os.name == "posix", "POSIX interpreter aliases")
+    def test_runtime_from_python_alias_retains_the_standard_library(self):
+        with tempfile.TemporaryDirectory() as folder:
+            base = Path(folder)
+            alias = base / "python3"
+            alias.symlink_to(Path(getattr(sys, "_base_executable", sys.executable)).resolve())
+            target = base / "runtime"
+            build = ("import runpy,sys; "
+                     "runpy.run_path(sys.argv[1])['create_environment'](sys.argv[2], with_pip=False)")
+            subprocess.run([alias, "-I", "-B", "-c", build, ROOT/"scripts/install.py", target],
+                           check=True, cwd=base, capture_output=True)
+            probe = subprocess.run([target/"bin/python", "-I", "-B", "-c",
+                                    "import encodings,json,sys; print(sys.prefix)"],
+                                   cwd=base, capture_output=True, text=True)
+            self.assertEqual(probe.returncode, 0, probe.stderr)
+            self.assertEqual(Path(probe.stdout.strip()).resolve(), target.resolve())
+
+    def test_online_launchers_are_checked_before_pip_or_file_changes(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(installer.subprocess, "run") as run:
+            root = Path(directory)
+            skill, runtime, bin_dir = self.paths(root)
+            bin_dir.mkdir()
+            paths = installer.launcher_paths(bin_dir)
+            self.assertEqual(set(paths), {"eso", "eso-online", "pcb-online"})
+            for name in ("eso-online","pcb-online"):
+                paths[name].write_text("existing user command")
+                with self.assertRaisesRegex(ValueError, "unmanaged"):
+                    installer.install(ROOT, skill, runtime, bin_dir)
+                self.assertEqual(paths[name].read_text(),"existing user command")
+                paths[name].unlink()
+            self.assertFalse(runtime.exists())
+            run.assert_not_called()
+
     def test_unmanaged_skill_and_runtime_are_not_overwritten(self):
         with tempfile.TemporaryDirectory() as directory:
             skill, runtime, bin_dir = self.paths(Path(directory))
@@ -88,6 +121,11 @@ class InstallTests(unittest.TestCase):
             self.assertTrue((skill / "schemas/plan.json").is_file())
             self.assertFalse((skill / ".git").exists())
             self.assertFalse((skill / "runs").exists())
+            for name, module in installer.LAUNCHERS.items():
+                launcher = Path(second["launchers"][name])
+                self.assertIn("-I -m " + module, launcher.read_text())
+            for rel in ("official_eda/online_board.py", "official_eda/visible.py", "eso/online.py"):
+                self.assertEqual((skill/rel).read_bytes(), (ROOT/rel).read_bytes())
 
     def test_pip_failure_keeps_old_skill_and_launcher(self):
         with tempfile.TemporaryDirectory() as directory:

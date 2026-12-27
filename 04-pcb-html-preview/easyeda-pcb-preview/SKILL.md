@@ -13,6 +13,10 @@ description: 从嘉立创 EDA 专业版的 PCB 生成离线 2D／3D 布局预览
 
 局部调整去耦电容时，用实际位号和焊盘号核对供电脚、回流路径与已有铜线，按项目依据设置 `satellites` 距离约束。保留本次使用的布局技能目录，交给 05 的同一套脚本处理候选。
 
+## 自动补充摆位建议
+
+需要分析已采集的板时，在阶段 05 的 `preview.py` 命令加 `--auto-constraints`。手工 `--constraints` 中的归属、锁定、孔和禁布区优先。不确定的关系留在 `constraint-review.json`。按[自动约束与设计复核](../../05-pcb-layout/easyeda-pcb-layout/references/pcb-design.md)核对近邻焊盘和实际电流路径。自动约束不触发布线或写回。
+
 ## 建板前的概念试排
 
 需要比较板框和主器件位置时，从 PCB 布局 Skill 打开 `assets/layout-planner.html`，用内置例子或载入概念布局 JSON。已有 JSON 时可运行 `python3 scripts/make_layout_project.py project.json -o layout-planner.html`。概念页用示意封装试排，检查外围件自动贴放、通道拥挤和关键网络距离。确认意图后，再从相应版 PCB 快照生成可交接的摆位候选。

@@ -282,7 +282,7 @@ class DesignBridge:
         if (self.root / 'stage.json').exists(): raise Refused('placement already started; inspect actual state before retrying')
         target = contract.get('target')
         if not target: raise Refused('placement requires an exact approved target')
-        if contract.get("scope") == "approved-local-page":
+        if contract.get("scope") in ("approved-local-page","approved-personal-page"):
             self.adapter.bind_reviewed_target(contract, approval)
         from .design_review import pin_design_evidence
         design_artifacts = pin_design_evidence(contract, self.root)
@@ -330,6 +330,13 @@ class DesignBridge:
                 raise Refused('staging must contain only owned, fully unconnected parts')
             saved = self.adapter.run(['sch', 'save'], target=target); dump(self.root / 'placement-save.json', saved)
             if result(saved).get('saved') is not True: raise Refused('staging save did not return boolean true')
+            if contract["scope"]=="approved-personal-page":
+                reopened=self.adapter.reopen(target)
+                dump(self.root/'placement-reopen.json',reopened)
+                restored=self.adapter.snapshot(target)
+                dump(self.root/'placement-restored.json',restored)
+                if snapshot_fingerprint(restored)!=snapshot_fingerprint(after):
+                    raise Refused("online placement changed on fresh reopen")
             state.update(state='placed', primitive_ids={ref: p['primitiveId'] for ref, p in parts.items()})
         except Exception as error:
             state.update(state='incomplete', error=str(error)); dump(self.root / 'stage.json', state)

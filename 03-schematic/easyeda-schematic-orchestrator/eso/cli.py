@@ -31,7 +31,7 @@ def protect_outputs(args):
             raise Refused("choose a separate output file, not an input, link or native EDA project")
 
 
-def main(argv=None):
+def main(argv=None, *, online_only=False):
     # Machine-readable JSON and Chinese summaries use UTF-8 on every platform.
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -113,6 +113,9 @@ def main(argv=None):
     update.add_argument("requirements"); update.add_argument("--answers", required=True); update.add_argument("--out", required=True)
     c = sub.add_parser("contract", help="generate a reviewable Design Contract; does not confirm it")
     c.add_argument("requirements"); c.add_argument("--target", help="exact project/document target JSON")
+    c.add_argument("--online-write-ref",help="authorized public personal default route for this exact reviewed page")
+    c.add_argument("--board-uuid")
+    c.add_argument("--pcb-uuid")
     c.add_argument("--local-write-ref", help="existing decision reference for this local project/page; still requires confirmation")
     c.add_argument("--out", required=True)
     c.add_argument("--summary-out", help="Chinese review summary; defaults to the contract path with .md suffix")
@@ -178,6 +181,8 @@ def main(argv=None):
             a.add_argument("--reviews", help="bound geometry and object-specific visual review files")
             a.add_argument("--iteration-dir", help="required for current new-design delivery")
     args = p.parse_args(argv)
+    if online_only and args.mode != "online":
+        p.error("eso-online cannot switch to a local project")
     if args.material_store: os.environ["ESO_MATERIAL_STORE"] = args.material_store
     def adapter():
         return EasyEDA(args.lceda, args.evidence, window=args.window, project_path=args.project_path,
@@ -256,7 +261,14 @@ def main(argv=None):
                         or args.project_path.suffix.lower() != ".eprj3"):
                     raise Refused("provide --mode and an exact local .eprj3 path, no window or online branch")
                 binding = dict(path=str(args.project_path.resolve(strict=True)), mode=args.mode, decision_ref=args.local_write_ref)
-            output = contract_from(load(args.requirements), load(args.target) if args.target else None, local_write=binding)
+            online=None
+            if args.online_write_ref is not None:
+                if binding or args.window or args.branch_uuid or args.project_path or args.mode!="online" or not args.board_uuid or not args.pcb_uuid:
+                    raise Refused("use --mode online with an exact board and PCB and no existing session or branch")
+                online=dict(mode="online",board_uuid=args.board_uuid,pcb_uuid=args.pcb_uuid,branch="personal-default",decision_ref=args.online_write_ref)
+            elif args.board_uuid or args.pcb_uuid:
+                raise Refused("missing --online-write-ref")
+            output = contract_from(load(args.requirements), load(args.target) if args.target else None, local_write=binding, online_write=online)
             summary = Path(args.summary_out) if args.summary_out else Path(args.out).with_suffix(".md")
             if summary.resolve() == Path(args.out).resolve():
                 raise Refused("contract summary must not overwrite the machine contract")

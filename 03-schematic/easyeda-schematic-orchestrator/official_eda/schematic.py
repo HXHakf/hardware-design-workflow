@@ -1,5 +1,6 @@
 """Native schematic project observations, exact library identity and file exports."""
 
+import json
 from collections import Counter
 from pathlib import Path
 import re
@@ -95,7 +96,8 @@ def project_snapshot(value):
             "wireGeometryFindings": geometry_findings}, value["enet"]
 
 
-def embedded_library(records, document_uuid, components):
+def embedded_library(records, document_uuid, components, enet=None):
+    by_component = {}
     metadata, attributes, primitives, pages = {}, {}, set(), set()
     current = None
     for head, data in records:
@@ -109,7 +111,9 @@ def embedded_library(records, document_uuid, components):
             metadata[current] = data
         elif current == ("SCH_PAGE", document_uuid):
             if kind == "COMPONENT":
+                require(head["id"] not in primitives, "Duplicate embedded instance")
                 primitives.add(head["id"])
+                by_component[head["id"]] = (data or {}).get("attrs", {}).get("DeviceName")
             elif kind == "ATTR" and data and data["key"] in ("Device", "Symbol", "Footprint", "Designator", "Unique ID"):
                 key = data["parentId"], data["key"]
                 require(key not in attributes, "Ambiguous embedded component identity attribute")
@@ -130,6 +134,23 @@ def embedded_library(records, document_uuid, components):
                 continue
             meta = metadata.get((category, identity["uuid"]))
             attr = attributes.get((pid, "Device" if field == "component" else category.title()))
+            if field == "component" and attr == "" and enet is not None:
+                # Imported page instances can encode their ID inside COMPONENT.attrs.DeviceName.
+                # Require independent agreement of archive, original device, live page and .enet.
+                try:
+                    link = json.loads(by_component.get(pid) or "null")
+                except (TypeError, ValueError):
+                    link = None
+                netprops = enet.get("components", {}).get(part.get("uniqueId"), {}).get("props", {})
+                require(isinstance(meta, dict) and isinstance(link, dict) and
+                        link.get("uuid") == netprops.get("Device") == identity["uuid"] and
+                        link.get("name") == identity.get("name") == meta.get("title") and
+                        netprops.get("Designator") == part["designator"] and
+                        netprops.get("Symbol") == (part.get("symbol") or {}).get("uuid") and
+                        netprops.get("Footprint") == (part.get("footprint") or {}).get("uuid") and
+                        re.fullmatch(r"[0-9a-fA-F]+\|[0-9a-fA-F]+", meta.get("source") or ""),
+                        "Missing or contradictory embedded device for " + part["designator"])
+                attr = link["uuid"]
             if field == "footprint" and not attr:
                 device = metadata.get(("DEVICE", part["component"]["uuid"]), {})
                 attr = device.get("attributes", {}).get("Footprint")
@@ -145,7 +166,7 @@ def embedded_library(records, document_uuid, components):
             part["device"] = device.get("original") or device["embedded"]
 
 
-def hydrate_library(editor, projected):
+def hydrate_library(editor, projected, enet=None):
     with TemporaryDirectory(prefix="lceda-schematic-source-") as directory:
         destination = Path(directory) / "observed.epro2"
         receipt = export_file(editor, destination, """
@@ -160,7 +181,7 @@ return await eda.sys_FileManager.getDocumentFile("observed", undefined, "epro2")
         except BadZipFile as error:
             raise OfficialError("Official page export is not a valid .epro2 ZIP") from error
     embedded_library(source_records(source, types={"DOCHEAD", "META", "ATTR", "COMPONENT"}),
-                     editor.target.document_uuid, projected["components"])
+                     editor.target.document_uuid, projected["components"], enet)
     return receipt
 
 
@@ -177,7 +198,7 @@ def snapshot(editor):
     projected, enet = project_snapshot(response["result"])
     observed = {"context": response["context"], "snapshot": projected, "enet": enet}
     if any(c["componentType"] == "part" for c in projected["components"]):
-        observed["libraryArchive"] = hydrate_library(editor, projected)
+        observed["libraryArchive"] = hydrate_library(editor, projected, enet)
     return observed
 
 

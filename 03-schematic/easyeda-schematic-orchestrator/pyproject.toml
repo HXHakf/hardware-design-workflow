@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "easyeda-schematic-orchestrator"
-version = "0.7.1+local.20261214"
+version = "0.8.0+online.20261227"
 description = "Schematic requirements, official desktop execution and evidence review"
 requires-python = ">=3.10"
 dependencies = ["jsonschema>=4.18,<5"]
@@ -17,6 +17,8 @@ Issues = "https://github.com/HXHakf/hardware-design-workflow/issues"
 
 [project.scripts]
 eso = "eso.cli:main"
+eso-online = "eso.online:main"
+pcb-online = "official_eda.online_board:main"
 
 [tool.setuptools]
 packages = ["eso", "official_eda"]

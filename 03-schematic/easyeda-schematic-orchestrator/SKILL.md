@@ -1,8 +1,8 @@
 ---
 name: easyeda-schematic-orchestrator
-description: "从一句功能需求设计嘉立创 EDA 专业版原理图，也可补全、修改和整理原理图。完成选型、方案确认、连接、紧凑布局及独立图面验收。原生读写通过官方 LCEDA-Pro，eso 自动写入仅限已核准的本地目标页。"
+description: "从一句功能需求设计嘉立创 EDA 专业版原理图，也可补全、修改和整理原理图。完成选型、方案确认、连接、紧凑布局及独立图面验收。原生读写通过官方 LCEDA-Pro，支持已授权的本地目标页和全在线个人默认工程。"
 metadata:
-  version: "0.7.1+local.20261214"
+  version: "0.8.0+online.20261227"
 ---
 
 # EasyEDA Schematic Orchestrator / Designer
@@ -18,13 +18,17 @@ metadata:
 - 中断时对当前放置或执行目录运行 `status --run-dir ...`，已登记候选另看 `iteration-status`。读取错误并执行可恢复动作。涉及已开始的写入先比对 journal 和新鲜回读。助手能解决的失败留在当前任务内处理。
 - 达到本次约定的终点时提交成果。只有关键规格或电气方案需要用户选择、用户要求暂停、或排查后确实缺少外部条件时才交回；说明具体缺什么、它影响哪个决定。宿主若被外部终止，下次按上述运行目录接续。
 
+## 全在线个人工程
+
+客户端已在全在线模式，且确认是本人账号下的个人默认编辑版本时，按[全在线操作](references/online-design.md)使用 `eso-online`。在独立会话查清工程、Board、原理图、图页和 PCB 的实际身份，再以已确认合同和授权出处申请写入。专用可见窗口只复用本工具拥有且核实过的会话，用户手工编辑、版本变化或目标不明时保留现场。保存后独立重开回读。多页核对完整图页清单。`pcb-online transfer` 只处理已确认成本、获准转板且目标为空的单页任务。
+
 ## 执行范围
 
 本 Skill 的交付对象为原理图、对应网表/BOM、官方导图、保存重开与图面验收证据。
 只委托原理图时，交付后结束该阶段。“继续”“完成设计”“在分支中改版”沿用当前原理图范围。
 包含 PCB 文档的工程副本仍按原理图任务处理。
 
-`eso` 现场参数放在子命令前。只读访问已打开的桌面窗口时传入 `--session`、实际 `--mode`，在线时加 `--branch-uuid`。自动写入使用 `--project-path` 指向授权的本地 `.eprj3` 和实际本地工作模式。目标 JSON 使用 `project_uuid`、`project_name`、`document_uuid`。版本与 API 按本机 `LCEDA-Pro --help`、`doctor`、`session list` 和 `doc api` 逐项核实。
+`eso` 现场参数放在子命令前。只读访问已打开的桌面窗口时传入 `--session`、实际 `--mode`，在线时加 `--branch-uuid`。本地自动写入使用 `--project-path` 指向授权的本地 `.eprj3` 和实际本地工作模式。目标 JSON 使用 `project_uuid`、`project_name`、`document_uuid`。版本与 API 按本机 `LCEDA-Pro --help`、`doctor`、`session list` 和 `doc api` 逐项核实。
 
 PCB 导入变更、器件放置、布局布线、检查和制造导出按五阶段工作流对应入口执行。
 接收用户需求记录与选型表时，沿用已确认的工况和型号，按本 Skill 的设计确认流程补齐可绘图的证据。
