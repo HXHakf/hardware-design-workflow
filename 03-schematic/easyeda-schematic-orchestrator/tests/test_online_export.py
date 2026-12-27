@@ -87,6 +87,68 @@ class ExportFailure(TestCase):
                 online_preview.export_preview(self.raw, self.destination)
         self.assertEqual([p.name for p in self.destination.iterdir()], ["new-work"])
 
+    def test_empty_directory_created_after_final_check_is_not_replaced(self):
+        import os
+
+        exists = os.path.lexists
+        created = []
+
+        def lookup(path):
+            seen = exists(path)
+            if Path(path) == self.destination and not seen and not created:
+                # Pause after the final observation, once the three staged files exist.
+                if list(self.root.glob(".preview-stage-*/complete/drc.json")):
+                    self.destination.mkdir()
+                    created.append(self.destination.stat().st_ino)
+            return seen
+
+        with patch.object(os.path, "lexists", side_effect=lookup):
+            with self.assertRaises((FileExistsError, OfficialError)):
+                online_preview.export_preview(self.raw, self.destination)
+        self.assertEqual(created, [self.destination.stat().st_ino])
+        self.assertEqual(list(self.destination.iterdir()), [])
+        self.assertEqual(set(self.root.iterdir()), {self.raw, self.destination})
+        self.destination.rmdir()
+        online_preview.export_preview(self.raw, self.destination)
+        self.assertEqual({p.name for p in self.destination.iterdir()}, {"drc.json", "layout.html", "manufacturing.html"})
+
+    def test_system_move_cannot_fall_back_to_clobbering_rename(self):
+        import ctypes
+        import errno
+        import os
+
+        src, dst = self.raw, self.root / "带 空格"
+        a, b = os.fsencode(src), os.fsencode(dst)
+        for platform, name, args in (
+            ("darwin", "renamex_np", (a, b, 4)),
+            ("linux", "renameat2", (-100, a, -100, b, 1)),
+        ):
+            move = Mock(return_value=-1)
+            with (
+                self.subTest(platform=platform),
+                patch.object(online_preview.sys, "platform", platform),
+                patch.object(ctypes, "CDLL", return_value=SimpleNamespace(**{name: move})) as load_lib,
+                patch.object(ctypes, "get_errno", return_value=errno.EEXIST),
+                patch.object(Path, "rename", side_effect=AssertionError("unsafe fallback")),
+            ):
+                with self.assertRaises(FileExistsError):
+                    online_preview._publish_directory(src, dst)
+                load_lib.assert_called_once_with(None, use_errno=True)
+                move.assert_called_once_with(*args)
+                with self.assertRaises(OfficialError):
+                    online_preview._publish_directory(src, Path(str(dst) + "\0suffix"))
+                self.assertEqual(move.call_count, 1)
+                load_lib.return_value = SimpleNamespace()
+                with self.assertRaisesRegex(OSError, "Exclusive directory rename unavailable"):
+                    online_preview._publish_directory(src, dst)
+        with (
+            patch.object(online_preview.sys, "platform", "win32"),
+            patch.object(Path, "rename", side_effect=FileExistsError) as rename,
+        ):
+            with self.assertRaises(FileExistsError):
+                online_preview._publish_directory(src, dst)
+            rename.assert_called_once_with(dst)
+
     def test_invalid_design_never_claims_the_output_directory(self):
         with (
             patch.object(ob, "setup"),
