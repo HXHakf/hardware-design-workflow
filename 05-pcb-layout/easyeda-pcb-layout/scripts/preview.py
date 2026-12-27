@@ -13,7 +13,7 @@ from render_planner import render
 
 
 def make_preview(board_path, constraints_path, destination, native_3d=None, routes=None, drc_run=None, fab_run=None,
-                 *, netlist=None, auto_constraints=False, max_dist_mm=None):
+                 *, netlist=None, auto_constraints=False, max_dist_mm=None, packages=None):
     if destination.exists() or destination.is_symlink():
         raise FileExistsError(f"输出目录已存在，请另选新目录：{destination}")
     board_bytes = board_path.read_bytes()
@@ -29,7 +29,7 @@ def make_preview(board_path, constraints_path, destination, native_3d=None, rout
     elif max_dist_mm is not None:
         raise ValueError("--max-dist-mm 只用于 --auto-constraints")
     project = project_from_dump(board, constraints)
-    parity = schematic_parity.bind(project, board, netlist.read_bytes()) if netlist else None
+    parity = schematic_parity.bind(project, board, netlist.read_bytes(), packages=packages) if netlist else None
     assembly = None
     if native_3d is not None:
         from native_assembly import from_export

@@ -99,9 +99,15 @@ def obstacles(board):
     rows, unresolved = [], []
     rules = board.get("rules") or {}
     spacing = rules.get("spacingMil") or {}
-    # A default table cannot describe net-specific overrides.
-    if rules.get("netRules"):
-        spacing = {}
+    # A track-width assignment cannot invalidate the default spacing
+    # for unrelated pads. Defer custom spacing only for the nets it covers.
+    overrides = set()
+    for rule in rules.get("netRules") or []:
+        if not isinstance(rule, dict):
+            overrides.add("*")
+        elif any(v and ("spacing" in k.lower() or "clearance" in k.lower()) for k, v in rule.items()):
+            name = rule.get("name") if rule.get("type", "net") == "net" else None
+            overrides.add(name if isinstance(name, str) and name else "*")
 
     def add(row, kind, geometry, *, net=None, layer=None):
         clearances = []
@@ -131,15 +137,21 @@ def obstacles(board):
                     parent = parents[row["pourPrimitiveId"]]
                     # Only materialized copper is a solid. The pour boundary can contain voids.
                     for island in row.get("pourFills") or []:
-                        path = island.get("source") if isinstance(island, dict) else island
-                        add(row, "Fill", _shape(region_points(path), closed=True), net=parent.get("net"))
+                        record = island if isinstance(island, dict) else {"source": island}
+                        points = region_points(record.get("source") or record.get("path"))
+                        width = number(record.get("strokeWidth", 0), "pour stroke")
+                        solid = record.get("fill", True)
+                        require(type(solid) is bool and width >= 0 and (solid or width), "Unknown pour fill")
+                        geom = _shape(points if solid else points + points[:1], width/2, solid)
+                        add(row, "Fill", geom, net=parent.get("net"))
                 elif group == "fills":
                     add(row, "Fill", _shape(region_points(row["source"]), closed=True))
                 else:
                     unresolved.append(row.get("primitiveId") or group)
             except (IndexError, KeyError, TypeError, ValueError):
                 unresolved.append(row.get("primitiveId") or group)
-    return dict(objects=rows, unresolved=unresolved)
+    unresolved.extend("spacing:" + net for net in sorted(overrides))
+    return dict(objects=rows, unresolved=unresolved, spacingOverrides=sorted(overrides))
 
 
 def check_landing(copper, pads):
@@ -156,7 +168,9 @@ def check_landing(copper, pads):
                 if pad["net"] and pad["net"] == obj["net"]:
                     continue
                 checked += 1
-                spacing = obj["clearance"][int(pad["layer"] == 12)]
+                custom = copper["spacingOverrides"]
+                use_native = "*" in custom or pad["net"] in custom or obj["net"] in custom
+                spacing = 0 if use_native else obj["clearance"][int(pad["layer"] == 12)]
                 a, b, c, d = obj["bounds"]
                 if closest is not None:
                     reach = max(spacing, closest["gapMil"])

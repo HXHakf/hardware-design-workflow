@@ -74,6 +74,40 @@ class ParityTests(unittest.TestCase):
         props['Footprint'] = 'b'*32
         self.assertEqual(parity.compare(self.board, json.dumps(self.net).encode(), packages=expected)['status'], 'mismatch')
 
+    def test_reviewed_legacy_alias_survives_preview_and_writeback(self):
+        props = self.net['components'][self.u1['uniqueId']]['props']
+        props['Footprint'] = '0805'
+        self.u1.update(footprint='CAP-LAND-0805', footprintIdentity=dict(uuid='a'*32, name='CAP-LAND-0805'))
+        mapping = {'U1': dict(package='0805', footprint_name='CAP-LAND-0805', footprint_uuid='a'*32)}
+        enet = json.dumps(self.net).encode()
+        self.assertEqual(parity.compare(self.board, enet)['status'], 'mismatch')
+        self.assertEqual(parity.compare(self.board, enet, packages=mapping)['status'], 'match')
+        with tempfile.TemporaryDirectory() as d:
+            temp = Path(d)
+            (temp/'board').write_text(json.dumps(self.board), encoding='utf-8')
+            (temp/'net').write_bytes(enet)
+            preview.make_preview(temp/'board', None, temp/'preview', netlist=temp/'net', packages=mapping)
+            model = json.loads((temp/'preview/project.json').read_bytes())
+        candidate = dict(format='easyeda-placement-v1', source=model['source'],
+                         constraintsFingerprint=model['easyeda']['constraintsFingerprint'],
+                         placements=[dict(ref=p['ref'], **p['placed']) for p in model['parts']])
+        self.assertEqual(writeback.plan(self.board, model, candidate, netlist=enet)['count'], 0)
+        with self.assertRaises(ValueError):
+            writeback.plan(self.board, model, candidate, netlist=enet+b' ')
+        model['easyeda']['reviewedFootprints']['U1'].pop('footprint_name')
+        with self.assertRaises(ValueError):
+            writeback.plan(self.board, model, candidate, netlist=enet)
+
+    def test_supplier_contradiction_is_not_hidden_by_an_approved_library_name(self):
+        props = self.net['components'][self.u1['uniqueId']]['props']
+        props.update(Footprint='a'*32, FootprintName='CAP-LAND-0805')
+        props['Supplier Footprint'] = '0402'
+        self.u1.update(footprint='CAP-LAND-0805', footprintIdentity=dict(uuid='a'*32, name='CAP-LAND-0805'))
+        approved = {'U1': dict(package='0805', footprint_uuid='a'*32, footprint_name='CAP-LAND-0805')}
+        result = parity.compare(self.board, json.dumps(self.net).encode(), packages=approved)
+        self.assertEqual(result['status'], 'mismatch')
+        self.assertIn('supplier', result['issues'][0]['at'].lower())
+
     def test_equal_pin_count_cannot_mask_a_package_change(self):
         props = self.net['components'][self.u1['uniqueId']]['props']
         props['Footprint'] = '0805'

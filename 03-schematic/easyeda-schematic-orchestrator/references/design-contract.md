@@ -60,7 +60,7 @@ eso --mode "$MODE" --project-path "$PROJECT_FILE" contract "$RUN/requirements.js
 - `sources` 每项保存 `id/path/sha256/url/section`，以原始文件内容及章节定位查证。
 - `selections` 每项保存 `role/model/package/component_ids/source_ids/pinout_section/application_section/required_capabilities/capabilities`。
   功能能力必须覆盖所需能力，例如湿度采集必须声明并查证湿度能力。
-  料表封装与库封装名称不同时，可用已核实的 `footprint_uuid` 或 `footprint_name` 表达对应关系。它们随选型证据一起审阅。仅名称相似或引脚数相同不足以证明等效。
+  料表封装与库封装名称不同时，可用已核实的 `footprint_uuid` 或 `footprint_name` 表达对应关系。供应商另有明确别名时可沿用已核实的 `supplier_footprint`。对应关系随选型证据审阅，首转、预览和写回沿用同一份记录。仅名称相似或引脚数相同不足以证明等效。
 - `required_parts` 每项保存 `role/component_ids/source_ids`。外接件可另加 `external_parts`，每项为 `model/package`。
 - `defaults` 每项保存 `field/value/reason/depends_on/source_ids`，无默认值时使用空数组。
 - `bom` 每项保存 `model/package/quantity/component_ids/source_ids/quote`。外接件使用空 component_ids 并声明 `external = true`。

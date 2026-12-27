@@ -48,6 +48,7 @@ def handoff(design, out, sch, previous=None, opening=None):
     folder = out / "pcb"
     with bound(design, folder, expected_contract=basis) as (e, t, plan):
         e = _reader_for_checks(e)
+        packages = t.get("reviewed_footprints")
         initial = inventory(e, folder)
         require((folder / "board.json").is_file(), "A handoff needs an existing board outline")
         board = load(folder / "board.json")
@@ -81,7 +82,7 @@ def handoff(design, out, sch, previous=None, opening=None):
                 "Initial reopening is no longer current",
             )
             require(
-                compare_board(baseline, (opening / "design.enet").read_bytes())["status"] == "match",
+                compare_board(baseline, (opening / "design.enet").read_bytes(), packages=packages)["status"] == "match",
                 "Transfer was not in sync",
             )
             require(
@@ -95,7 +96,7 @@ def handoff(design, out, sch, previous=None, opening=None):
                 (folder / "source.body").read_bytes().decode("utf-8"),
             )
             dump(folder / "initial-materialization.json", proof)
-        check = compare_board(board, enet)
+        check = compare_board(board, enet, packages=packages)
         dump(out / "parity.json", check)
         require(check["status"] == "match", "PCB pin parity failed")
         dump(folder / "initial-drc.json", check_drc(e))
@@ -103,5 +104,5 @@ def handoff(design, out, sch, previous=None, opening=None):
         dump(out / "board.json", board)
     from preview import make_preview
 
-    make_preview(out / "board.json", None, out / "preview", netlist=out / "design.enet")
+    make_preview(out / "board.json", None, out / "preview", netlist=out / "design.enet", packages=packages)
     return check

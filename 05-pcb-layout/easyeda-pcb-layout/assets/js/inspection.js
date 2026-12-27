@@ -68,7 +68,7 @@
       ['x','y','rot','side'].some(k => p.placed[k] !== p.sourcePose[k]));
     if (moved.length && unresolved.length) {
       issues.push({id:'landing-unknown', rule:'landing-review', severity:'P1', check:'原生铜形状',
-        refs:moved.map(p => p.ref), msg:'有 '+unresolved.length+' 个图元未能完整投影。', fix:'用原生 DRC 复核实际间距。'});
+        refs:moved.map(p => p.ref), msg:'有 '+unresolved.length+' 项铜形状或间距规则待核对。', fix:'用原生 DRC 复核实际间距。'});
     }
     for (const item of moved) for (const pad of pads[item.ref] || []) {
       const points = pad.points.map(([x,y]) => {
@@ -81,7 +81,9 @@
       for (const obj of objects) {
         if ((pad.net && pad.net === obj.net) ||
             (pad.layer !== 12 && obj.layer !== 12 && pad.layer !== obj.layer)) continue;
-        const clearance = obj.clearance[pad.layer === 12 ? 1 : 0];
+        const custom = data.landing.spacingOverrides;
+        const nativeOnly = custom.includes('*') || custom.includes(pad.net) || custom.includes(obj.net);
+        const clearance = nativeOnly ? 0 : obj.clearance[pad.layer === 12 ? 1 : 0];
         const [a,b,c,d] = obj.bounds;
         if (x0 > c+clearance || x1 < a-clearance || y0 > d+clearance || y1 < b-clearance) continue;
         const distance = gap(pad, points, obj);

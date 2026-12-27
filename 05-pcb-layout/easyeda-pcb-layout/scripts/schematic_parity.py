@@ -69,9 +69,16 @@ def compare_declared_packages(enet, packages):
     for ref, (uid, _) in schematic_parts(enet).items():
         props = enet["components"][uid]["props"]
         value = props.get("Footprint")
-        if not value or ref not in packages:
+        if ref not in packages:
             continue
         selected = packages[ref]
+        supplier = props.get("Supplier Footprint")
+        if supplier:
+            expected = selected.get("supplier_footprint") or selected["package"]
+            require(field(supplier, ref + ".Supplier Footprint").casefold() == expected.casefold(),
+                    f"{ref}: 供应商封装 {supplier} 与审定的 {expected} 不符")
+        if not value:
+            continue
         code = field(value, ref + ".Footprint").casefold()
         if native_id(code):
             expected = selected.get("footprint_uuid")
@@ -97,6 +104,7 @@ def footprint_evidence(props, actual, reviewed=None):
     package = label(reviewed.get("package"), "package")
     pinned_id = label(reviewed.get("footprint_uuid"), "footprint_uuid")
     pinned_name = label(reviewed.get("footprint_name"), "footprint_name")
+    supplier_name = label(reviewed.get("supplier_footprint"), "supplier_footprint") or package
     footprint = label(props.get("Footprint"), "Footprint")
     title = label(props.get("FootprintName"), "FootprintName")
     supplier = label(props.get("Supplier Footprint"), "Supplier Footprint")
@@ -113,6 +121,11 @@ def footprint_evidence(props, actual, reviewed=None):
         net_id, net_name = None, title or footprint
     if not (package or net_id or net_name):
         return None
+    mapped = (pinned_id and pinned_id == uid) or (pinned_name and pinned_name == name)
+    # Legacy Footprint may name the orderable package rather than the land
+    # pattern. Only the original reviewed binding can bridge the two.
+    if mapped and not net_id and not title and footprint == package:
+        net_name = None
     checks = []
     for key, expected, observed in (
         ("Footprint.uuid", net_id, uid), ("Footprint.name", net_name, name),
@@ -123,14 +136,13 @@ def footprint_evidence(props, actual, reviewed=None):
             checks.append((key, expected, observed))
     if footprint and not net_id and title and footprint not in (title, package):
         checks.append(("Footprint", footprint, title))
-    if package and supplier and package not in (supplier, name) and not (pinned_id or pinned_name):
-        checks.append(("supplierPackage", package, supplier))
+    if supplier_name and supplier and supplier_name != supplier:
+        checks.append(("supplierPackage", supplier_name, supplier))
     # A library-specific land pattern may be named differently from a supplier's
     # package. Only use a mapping bound by the reviewed selection or the same
     # native footprint identity. Do not guess aliases from a substring.
     if package and package != name:
-        mapped = (pinned_id and pinned_id == uid) or (pinned_name and pinned_name == name)
-        linked = net_id and net_id == uid and title == name and supplier == package
+        linked = net_id and net_id == uid and title == name and supplier == supplier_name
         if not (mapped or linked):
             checks.append(("reviewedPackage", package, name))
     return checks
@@ -191,17 +203,22 @@ def compare(board, netlist, *, packages=None):
             "issues": issues}
 
 
-def bind(project, board, netlist):
+def bind(project, board, netlist, *, packages=None):
     """Bind the exported placement to this exact check via the existing candidate fingerprint."""
-    report = compare(board, netlist)
+    report = compare(board, netlist, packages=packages)
     if report["issues"]:
         first = report["issues"][0]
         raise ValueError(f"图板不一致，共 {len(report['issues'])} 项。{first['at']} "
                          f"原理图 {first['schematic']!r}，PCB {first['pcb']!r}。用 schematic_parity.py 查看全部")
     meta = project["easyeda"]
     meta["netlistSha256"] = report["netlistSha256"]
-    meta["constraintsFingerprint"] = fingerprint({"constraints": meta["constraints"],
-                                                  "netlistSha256": report["netlistSha256"]})
+    basis = {"constraints": meta["constraints"], "netlistSha256": report["netlistSha256"]}
+    if packages:
+        # The exact mappings used for this preview travel with its candidate.
+        meta["reviewedFootprints"] = basis["reviewedFootprints"] = packages
+    else:
+        meta.pop("reviewedFootprints", None)
+    meta["constraintsFingerprint"] = fingerprint(basis)
     return report
 
 

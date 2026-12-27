@@ -68,6 +68,22 @@ class SeparationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "J1"):
             self.plan()
 
+    def test_other_track_rule_does_not_hide_spacing_and_physical_pour(self):
+        self.board["rules"]["netRules"] = [dict(name="OTHER", Track="wide")]
+        self.line.update(net="SCL", startX=22, endX=77, startY=261, endY=261)
+        with self.assertRaisesRegex(ValueError, "J1"):
+            self.plan()
+        self.board["rules"]["netRules"] = [dict(name="SDA", Spacing="custom")]
+        self.assertIn("spacing:SDA", self.plan()["copperCheck"]["nativeReview"])
+        self.board["routedLines"] = 0
+        copper = self.board["copper"]
+        boundary = [20, 220, "L", 70, 220, 70, 255, 20, 255, 20, 220]
+        copper.update(lines=[], pours=[dict(net="SCL", layer=1, primitiveId="template", source=boundary)],
+                      poured=[dict(layer=1, primitiveId="island", pourPrimitiveId="template",
+                                   pourFills=[dict(path=[boundary], fill=True, strokeWidth=0)])])
+        with self.assertRaisesRegex(ValueError, "J1"):
+            self.plan()
+
     def test_different_net_arc_via_and_fill_are_not_invisible(self):
         copper = self.board["copper"]
         copper["lines"] = []

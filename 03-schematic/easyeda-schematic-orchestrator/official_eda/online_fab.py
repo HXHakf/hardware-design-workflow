@@ -106,7 +106,7 @@ def assembly(editor, board, out, original):
     )
 
 
-def verify_exported_netlist(board, path, receipt):
+def verify_exported_netlist(board, path, receipt, *, packages=None):
     """Independently check the PCB export, not just the schematic input."""
     from hashlib import sha256
     from .online_board import compare_board, dump
@@ -117,7 +117,7 @@ def verify_exported_netlist(board, path, receipt):
         raw = path.read_bytes()
         actual = dict(name=path.name, size=len(raw), sha256=sha256(raw).hexdigest())
         require(actual == receipt["local"], "Exported PCB netlist changed after its native receipt")
-        check = compare_board(board, raw)
+        check = compare_board(board, raw, packages=packages)
     except (OSError, KeyError, AttributeError, TypeError, ValueError) as error:
         dump(report, dict(status="invalid", error=str(error)))
         raise ValueError(f"Invalid exported PCB netlist: {error}") from error
@@ -157,7 +157,8 @@ def verified_exports(args):
             read_json(net).get("projectId") == editor.target.project_uuid,
             "Schematic is from a different project",
         )
-        check = compare_board(board, net)
+        packages = target.get("reviewed_footprints")
+        check = compare_board(board, net, packages=packages)
         dump(out / "parity.json", check)
         require(
             check["status"] == "match" and check["pairs"] and not check.get("issues"),
@@ -186,7 +187,7 @@ def verified_exports(args):
         require(dr["review"]["passed"] and dr["review"]["total"] == 0, "Post-export DRC failed")
         compare_pcb(original, editor.source_body())
     require(args.enet.read_bytes() == net, "Netlist file changed during export")
-    exported = verify_exported_netlist(board, out / "board.enet", exports["netlist"])
+    exported = verify_exported_netlist(board, out / "board.enet", exports["netlist"], packages=packages)
     (out / "design.enet").write_bytes(net)
     make_preview(
         out / "board.json",
@@ -196,6 +197,7 @@ def verified_exports(args):
         fab_run=out / "fab",
         drc_run=out / "fab/drc",
         netlist=out / "design.enet",
+        packages=packages,
     )
     from .session import file_sha256
     require(file_sha256(out / "board.enet") == exported["netlistSha256"],

@@ -214,7 +214,7 @@ def _check_design(design, requirements, search_paths, pinned_paths=()):
     selected = set()
     for row in _rows(design.get('selections'), 'selections'):
         _require(_text(row.get('role')) and _text(row.get('model')) and _text(row.get('package')), 'selection role/model/package required')
-        for key in ('footprint_name', 'footprint_uuid'):
+        for key in ('footprint_name', 'footprint_uuid', 'supplier_footprint'):
             if key in row:
                 _require(_text(row[key]), f'invalid selection {key}')
         _require(not _delegated(row["model"]) and not _delegated(row["package"]),
@@ -394,7 +394,7 @@ def design_summary(contract):
     lines += [f"- {headings[domain]}。{design['applicability'][domain]['decision']}" for domain in DOMAINS]
     lines += ['', '## 核心与外围选型', '']
     for selection in design['selections']:
-        binding = [selection[k] for k in ('footprint_name', 'footprint_uuid') if selection.get(k)]
+        binding = [selection[k] for k in ('footprint_name', 'footprint_uuid', 'supplier_footprint') if selection.get(k)]
         detail = "，库封装 " + " / ".join(binding) if binding else ""
         lines.append(f"- {selection['role']} {selection['model']} / {selection['package']}{detail}")
     assembly = design['assembly']

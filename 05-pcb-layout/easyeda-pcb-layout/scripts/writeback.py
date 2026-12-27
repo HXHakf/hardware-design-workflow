@@ -172,7 +172,7 @@ def separated_tracks(board, comp, move):
 def project_targets(board, project, candidate, *, netlist=None):
     trusted = project_from_dump(board, project["easyeda"].get("constraints", {}))
     if netlist is not None:
-        schematic_parity.bind(trusted, board, netlist)
+        schematic_parity.bind(trusted, board, netlist, packages=project["easyeda"].get("reviewedFootprints"))
     require(trusted["easyeda"].get("netlistSha256") == project["easyeda"].get("netlistSha256"),
             "请提供预览时的同一份 --netlist，网表有变需重新比对并导出候选")
     comparable = trusted
