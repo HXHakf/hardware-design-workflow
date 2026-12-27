@@ -270,7 +270,54 @@ class PlacementWriteback(unittest.TestCase):
             wb.apply_live(self.board, self.project, self.candidate, self.target, live)
         self.assertEqual(live.mock_calls, [])
 
+    def test_limit_follows_both_endpoints_but_not_inferred_proximity(self):
+        self.coords("C1", 200, 344, 90)
+        self.rejected_without_mutation(r"C1\.1.*U1\.1.*6\.528")
+        self.select()
+        self.coords("U1", 545, 340, 0)
+        self.rejected_without_mutation(r"C1\.1.*U1\.1")
+        self.config["satellites"]["C1"].pop("maxDistanceMm")
+        self.select()
+        self.coords("C1", 200, 344, 90)
+        row, = self.plan()["padDistances"]
+        self.assertAlmostEqual(row["distanceMm"], 6.528245, places=6)
+        self.assertIsNone(row["maxDistanceMm"])
+
+    def test_measured_pad_at_limit_and_quantization_drift(self):
+        import math
+        for mm in (2.0, 1.9995):
+            delta = 457 - math.sqrt((mm / .0254)**2 - 3**2) - 388
+            self.coords("C1", 388+delta, 344, 90)
+            moved = copy.deepcopy(self.board)
+            cap = by_ref(moved["components"], "C1", "designator")
+            cap["x"] += delta
+            for field in ("minX", "maxX"):
+                cap["bbox"][field] += delta
+            for pad in cap["pads"]:
+                pad["x"] += delta
+            for field in ("MinX", "MaxX"):
+                moved["silk"][0]["BBox"][field] += delta
+            self.assertAlmostEqual(self.plan()["padDistances"][0]["distanceMm"], mm)
+            self.assertTrue(self.verify(moved)["verified"])
+            drift = copy.deepcopy(moved)
+            by_ref(drift["components"], "C1", "designator")["pads"][0]["x"] -= .09
+            with self.assertRaisesRegex(ValueError, "C1"):
+                self.verify(drift)
+            for early in (True, False):
+                live = Mock()
+                live.capture.side_effect = [self.board, drift if early else moved, drift, drift]
+                with self.assertRaisesRegex(ValueError, "C1"):
+                    wb.apply_live(self.board, self.project, self.candidate, self.target, live)
+                self.assertEqual(live.save_reload.call_count, int(not early))
+
+    def free_distance_for_mechanical_test(self):
+        # The cases below isolate envelope, vacancy and silk checks by moving
+        # the capacitor far outside the example's explicit electrical limit.
+        self.config["satellites"]["C1"].pop("maxDistanceMm")
+        self.select()
+
     def test_body_layer_through_hole_and_keepouts(self):
+        self.free_distance_for_mechanical_test()
         self.coords("C1", 510, 340, 0)
         self.rejected_without_mutation("封装重叠")
         self.coords("C1", 655, 530, 0)
@@ -292,6 +339,7 @@ class PlacementWriteback(unittest.TestCase):
         self.rejected_without_mutation("bracket")
 
     def test_concave_keepout_uses_actual_contour(self):
+        self.free_distance_for_mechanical_test()
         self.board["copper"]["regions"][0]["source"] = [
             600, 410, "L", 850, 410, 850, 435, 625, 435, 625, 640, 600, 640, 600, 410]
         self.select()
@@ -301,6 +349,7 @@ class PlacementWriteback(unittest.TestCase):
         self.rejected_without_mutation("Enclosure rib")
 
     def test_silk_rejects_manual_text_but_accepts_touch_and_opposite_face(self):
+        self.free_distance_for_mechanical_test()
         # Translate the native 365..404 x 388..414 box to the fixed REV A label.
         self.coords("C1", 248, 436, 90)
         self.rejected_without_mutation("顶面丝印重叠.*C1.*REV A")
@@ -316,6 +365,7 @@ class PlacementWriteback(unittest.TestCase):
         self.assertEqual(self.plan()["count"], 1)
 
     def test_silk_key_only_missing_measurements_and_unrelated_source_conflict(self):
+        self.free_distance_for_mechanical_test()
         label = self.board["silk"][0]
         label.update(visible=False, keyVisible=True)
         self.select()
@@ -390,6 +440,7 @@ class PlacementWriteback(unittest.TestCase):
             self.verify(fresh)
 
     def test_batch_vacates_occupied_slot_before_writing(self):
+        self.free_distance_for_mechanical_test()
         self.coords("U1", 388, 344, 180)
         self.coords("C1", 215, 344, 90)
         self.assertEqual([m["ref"] for m in self.plan()["moves"]], ["C1", "U1"])

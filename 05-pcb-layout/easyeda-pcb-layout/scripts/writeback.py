@@ -2,6 +2,7 @@
 """Plan, apply and independently verify a selected EasyEDA placement (mil, y-up)."""
 
 import argparse
+from collections import Counter
 import hashlib
 import json
 import math
@@ -14,6 +15,7 @@ from desktop_online import Refused, assert_target, read_json, require
 from official_board import board_editor, bound_snapshot, official_capture, reopen_pcb, same_context, same_snapshot, save_pcb, source_file
 from official_support import make_available
 from placement_checks import checked_silk, ordered_moves, polygon_relation, silk_conflicts
+import placement_copper
 import schematic_parity
 
 MM_PER_MIL = 0.0254
@@ -252,9 +254,55 @@ def inside_outline(box, outline):
     return inside and not crosses
 
 
+def landing_measurements(board, project, completed, *, projected=False, pending=()):
+    """Use the planned world transform, or the actual physical pad getters on readback."""
+    if not completed:
+        return {}
+    native = indexed(board["components"], "designator")
+    pads = {}
+
+    def at(ref):
+        if ref not in pads:
+            comp = native[ref]
+            rows = comp["pads"]
+            move = completed.get(ref)
+            if projected and move:
+                old = center(comp)
+                turns = move["quarterTurns"]
+                def transform(pad):
+                    x, y = rotate_point(point(pad), old, move["centerMil"], turns)
+                    return dict(pad, x=x, y=y, rotation=(number(pad["rotation"])+turns*90) % 360)
+                rows = [transform(pad) for pad in rows]
+            pads[ref] = rows
+        return pads[ref]
+
+    def endpoint(ref, pin):
+        matches = [pad for pad in at(ref) if pad["padNumber"] == pin]
+        require(len(matches) == 1, f"{ref}.{pin}: ambiguous or missing physical pin")
+        return point(matches[0])
+
+    distances = []
+    rules = project["easyeda"]["constraints"].get("satellites", {})
+    for ref, rule in rules.items():
+        parent, pin = rule["parent"]
+        if ref in pending or parent in pending or (parent not in completed and ref not in completed):
+            continue  # A paired move may be partway through; check it once both ends have landed.
+        child_pin = rule["pad"]
+        mm = math.dist(endpoint(ref, child_pin), endpoint(parent, pin)) * MM_PER_MIL
+        limit = rule.get("maxDistanceMm")
+        pair = f"{ref}.{child_pin} ↔ {parent}.{pin}"
+        if limit is not None:
+            require(mm <= limit + 1e-8, f"{pair}: 焊盘中心距 {mm:.6f} mm 超过指定的 {limit} mm")
+        distances.append(dict(pair=pair, distanceMm=mm, maxDistanceMm=limit))
+    copper = placement_copper.obstacles(board)
+    contacts = placement_copper.check_landing(copper, {ref: at(ref) for ref in completed})
+    return {"padDistances": distances, "copperCheck": contacts}
+
+
 def plan(board, project, candidate, *, netlist=None):
     moves = project_targets(board, project, candidate, netlist=netlist)
-    return {"source": candidate["source"], "count": len(moves), "moves": moves}
+    measured = landing_measurements(board, project, {m["ref"]: m for m in moves}, projected=True)
+    return {"source": candidate["source"], "count": len(moves), "moves": moves, **measured}
 
 
 def without(record, fields):
@@ -340,8 +388,11 @@ def verify(board, project, candidate, observed, *, netlist=None):
     require(target["documentType"] == "pcb" and all(target.values()), "incomplete PCB capture identity")
     assert_capture(board, target)
     assert_readback_identity(board, observed)
-    moves = project_targets(board, project, candidate, netlist=netlist)
-    return check_readback(board, observed, {entry["ref"]: entry for entry in moves})
+    moves = plan(board, project, candidate, netlist=netlist)["moves"]
+    completed = {entry["ref"]: entry for entry in moves}
+    result = check_readback(board, observed, completed)
+    result.update(landing_measurements(observed, project, completed))
+    return result
 
 
 def assert_capture(board, target):
@@ -424,23 +475,39 @@ class Live:
                               **evidence})
 
 def apply_live(board, project, candidate, target, live, *, netlist=None):
-    moves = project_targets(board, project, candidate, netlist=netlist)
+    moves = plan(board, project, candidate, netlist=netlist)["moves"]
     assert_capture(board, target)
     completed = {}
+    pending = {m["ref"] for m in moves}
     live.guard(board)
     observed = live.capture(board, "baseline")
     require(observed["capture"].get("tabId") == board["capture"].get("tabId"), "baseline tab changed")
     check_readback(board, observed, completed)
-    extra_drc = any("disjointTrackNets" in move for move in moves)
+    has_copper = bool(moves) and bool(copper_nets(board) or board.get("standalonePads") or
+                                     board.get("otherPolylines"))
+    needs_clean = any("disjointTrackNets" in move for move in moves)
+    drc_results = {}
 
-    def require_clean(label):
-        if extra_drc:
-            result = live.check_drc(label)
-            require(result.get("passed") is True and type(result.get("total")) is int and result["total"] == 0,
-                    f"{label}: disjoint-track placement requires a complete clean native DRC")
+    def review_drc(label, baseline=None):
+        if not has_copper:
+            return None
+        result = live.check_drc(label)
+        count, rows = result.get("total"), result.get("violations", [])
+        require(type(count) is int and count >= 0 and result.get("passed") is (count == 0)
+                and isinstance(rows, list) and len(rows) == count
+                and all(isinstance(row, dict) and row.get("rule") for row in rows),
+                f"{label}: incomplete native DRC")
+        require(not needs_clean or count == 0, f"{label}: disjoint-track placement requires clean DRC")
+        # A board in progress can have unrelated pre-existing findings. Retain
+        # them, but never accept a different violation simply because totals tie.
+        findings = Counter(fingerprint(row) for row in rows)
+        if baseline is not None:
+            require(not (findings - baseline), f"{label}: new native DRC findings")
+        drc_results[label] = count
+        return findings
 
     try:
-        require_clean("drc-baseline")
+        baseline = review_drc("drc-baseline")
         for move in moves:
             # The previous capture verified every identity, lock, pad, board and
             # copper inventory. The CLI additionally pins the mutation to doc.
@@ -448,12 +515,22 @@ def apply_live(board, project, candidate, target, live, *, netlist=None):
             completed[move["ref"]] = move
             observed = live.capture(board, "after-modify")
             check_readback(board, observed, completed)
-        require_clean("drc-before-save")
+            pending.remove(move["ref"])
+            # Recheck the new landing immediately. Once both ends have moved,
+            # measure all affected pairs and pads again before saving.
+            if pending:
+                landing_measurements(observed, project, {move["ref"]: move}, pending=pending)
+        if completed:
+            landing_measurements(observed, project, completed)
+        review_drc("drc-before-save", baseline)
         live.save_reload()
         final = live.capture(board, "after-reload")
         live.guard(final)
         result = check_readback(board, final, completed)
-        require_clean("drc-after-reload")
+        result.update(landing_measurements(final, project, completed))
+        review_drc("drc-after-reload", baseline)
+        if drc_results:
+            result["nativeDrcCounts"] = drc_results
     except (ValueError, KeyError, TypeError, OSError) as exc:
         # No retry/save/navigation after an uncertain result. A fresh, read-only
         # capture, if available, records the observed intermediate state; it is
@@ -501,8 +578,8 @@ def main(argv=None):
             result = verify(board, project, candidate, read_json(args.observed.read_bytes()), netlist=netlist)
         else:
             require(digest == args.selected_sha256, "selected candidate file SHA256 mismatch")
-            if netlist is not None or "netlistSha256" in project["easyeda"]:
-                plan(board, project, candidate, netlist=netlist)
+            # Recheck offline before opening an editor, including PCB-only candidates.
+            plan(board, project, candidate, netlist=netlist)
             target = dict(projectUuid=args.project_uuid, documentUuid=args.doc_uuid, windowId=args.window, documentType="pcb")
             require(all(v.strip() for v in target.values()), "empty target")
             args.evidence_dir.mkdir(mode=0o700, parents=False, exist_ok=False)

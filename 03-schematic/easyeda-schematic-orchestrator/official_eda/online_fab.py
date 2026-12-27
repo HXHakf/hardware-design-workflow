@@ -106,6 +106,27 @@ def assembly(editor, board, out, original):
     )
 
 
+def verify_exported_netlist(board, path, receipt):
+    """Independently check the PCB export, not just the schematic input."""
+    from hashlib import sha256
+    from .online_board import compare_board, dump
+
+    report = path.with_name("export-parity.json")
+    try:
+        require(path.is_file() and not path.is_symlink(), "Missing PCB netlist export")
+        raw = path.read_bytes()
+        actual = dict(name=path.name, size=len(raw), sha256=sha256(raw).hexdigest())
+        require(actual == receipt["local"], "Exported PCB netlist changed after its native receipt")
+        check = compare_board(board, raw)
+    except (OSError, KeyError, AttributeError, TypeError, ValueError) as error:
+        dump(report, dict(status="invalid", error=str(error)))
+        raise ValueError(f"Invalid exported PCB netlist: {error}") from error
+    dump(report, check)
+    require(check["status"] == "match" and check["pairs"] and not check["issues"],
+            "Exported PCB netlist differs from the checked board. See export-parity.json")
+    return check
+
+
 def verified_exports(args):
     """Exactly one verified source per run. Reuses the bound editor. No sending or ordering."""
     import re
@@ -146,13 +167,15 @@ def verified_exports(args):
         dump(out / "fab/preflight.json", rep)
         require(rep["status"] == "checks-passed", "Review manufacturing findings; see fab/preflight.json")
         dump(out / "project.json", export_project(editor, out / "board.epro2"))
+        exports = {}
         for key, name in [
             ("bom", "bom.tsv"),
             ("netlist", "board.enet"),
             ("ipc", "test.d356"),
             *([("step", "board.step")] if args.step else []),
         ]:
-            dump(out / (key + ".json"), export_pcb(editor, key, out / name))
+            exports[key] = export_pcb(editor, key, out / name)
+            dump(out / (key + ".json"), exports[key])
         if args.obj:
             assembly(editor, board, out / "obj", original)
         current, proof = _scope(editor, board, original)
@@ -163,6 +186,7 @@ def verified_exports(args):
         require(dr["review"]["passed"] and dr["review"]["total"] == 0, "Post-export DRC failed")
         compare_pcb(original, editor.source_body())
     require(args.enet.read_bytes() == net, "Netlist file changed during export")
+    exported = verify_exported_netlist(board, out / "board.enet", exports["netlist"])
     (out / "design.enet").write_bytes(net)
     make_preview(
         out / "board.json",
@@ -173,12 +197,17 @@ def verified_exports(args):
         drc_run=out / "fab/drc",
         netlist=out / "design.enet",
     )
+    from .session import file_sha256
+    require(file_sha256(out / "board.enet") == exported["netlistSha256"],
+            "Exported PCB netlist changed while preparing the preview")
     export_preview(out / "raw-preview", out / "preview")
     return dict(
         pcb=info["hash"],
         source="online",
         project=board["capture"]["projectName"],
         pins=check["pairs"],
+        exportedNetlist=dict(status=exported["status"], pairs=exported["pairs"],
+                             sha256=exported["netlistSha256"]),
         drc=dr["review"]["total"],
         fabrication=rep["status"],
         manufacturingAccepted=False,

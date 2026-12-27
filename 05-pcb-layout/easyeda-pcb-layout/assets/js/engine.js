@@ -47,6 +47,7 @@
         fix:'移开阻挡器件，再拾起主器件重新放置。'});
     }
     issues.push(...LP.easyeda.attachmentIssues(p));
+    if (opts?.inspection?.landing) issues.push(...LP.inspection.landingIssues(p, opts.inspection));
     const metrics = LP.metrics.evaluate(p, satResults, zones);
     const halos = LP.satellites.halos(p);
     return {

@@ -1,7 +1,8 @@
-"""逐位号、物理脚号比对 JLCEDA .enet 与 PCB 快照。只核对网络归属。"""
+"""逐位号、物理脚号和可核实的封装身份，比对 JLCEDA .enet 与 PCB 快照。"""
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 import sys
 
@@ -58,7 +59,84 @@ def board_parts(board):
     return parts
 
 
-def compare(board, netlist):
+def native_id(value):
+    return bool(value and (re.fullmatch(r"[0-9a-f]{16,64}", value)
+                           or re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", value)))
+
+
+def compare_declared_packages(enet, packages):
+    """Catch definite catalog conflicts before making even the first outline."""
+    for ref, (uid, _) in schematic_parts(enet).items():
+        props = enet["components"][uid]["props"]
+        value = props.get("Footprint")
+        if not value or ref not in packages:
+            continue
+        selected = packages[ref]
+        code = field(value, ref + ".Footprint").casefold()
+        if native_id(code):
+            expected = selected.get("footprint_uuid")
+            if expected:
+                require(field(expected, ref + ".footprint_uuid").casefold() == code,
+                        f"{ref}: 库封装身份与已审定选型不一致")
+        elif not props.get("FootprintName") and not selected.get("footprint_uuid"):
+            # Literal package in legacy exports. Other aliases need the actual
+            # PCB identity and are checked immediately after import instead.
+            expected = [selected["package"], selected.get("footprint_name")]
+            require(any(code == v.casefold() for v in expected if isinstance(v, str)),
+                    f"{ref}: 网表封装 {value} 与已审定的 {selected['package']} 不符")
+
+
+def footprint_evidence(props, actual, reviewed=None):
+    """Compare like identities. An embedded footprint UUID is not a package name."""
+    def label(value, key):
+        if value is None or value == "":
+            return None
+        return field(value, key).casefold()
+
+    reviewed = reviewed or {}
+    package = label(reviewed.get("package"), "package")
+    pinned_id = label(reviewed.get("footprint_uuid"), "footprint_uuid")
+    pinned_name = label(reviewed.get("footprint_name"), "footprint_name")
+    footprint = label(props.get("Footprint"), "Footprint")
+    title = label(props.get("FootprintName"), "FootprintName")
+    supplier = label(props.get("Supplier Footprint"), "Supplier Footprint")
+    identity = obj(actual.get("footprintIdentity") or {}, "footprintIdentity")
+    uid = label(identity.get("uuid"), "footprintIdentity.uuid")
+    name = label(actual.get("footprint"), "footprint")
+    embedded = label(identity.get("name"), "footprintIdentity.name")
+
+    # Native .enet exports typically carry a UUID and a separate library name.
+    # Legacy/test netlists sometimes carry a literal package in Footprint.
+    if footprint and (footprint == uid or native_id(footprint)):
+        net_id, net_name = footprint, title
+    else:
+        net_id, net_name = None, title or footprint
+    if not (package or net_id or net_name):
+        return None
+    checks = []
+    for key, expected, observed in (
+        ("Footprint.uuid", net_id, uid), ("Footprint.name", net_name, name),
+        ("footprintIdentity.name", embedded, name), ("selected.uuid", pinned_id, uid),
+        ("selected.name", pinned_name, name),
+    ):
+        if expected and expected != observed:
+            checks.append((key, expected, observed))
+    if footprint and not net_id and title and footprint not in (title, package):
+        checks.append(("Footprint", footprint, title))
+    if package and supplier and package not in (supplier, name) and not (pinned_id or pinned_name):
+        checks.append(("supplierPackage", package, supplier))
+    # A library-specific land pattern may be named differently from a supplier's
+    # package. Only use a mapping bound by the reviewed selection or the same
+    # native footprint identity. Do not guess aliases from a substring.
+    if package and package != name:
+        mapped = (pinned_id and pinned_id == uid) or (pinned_name and pinned_name == name)
+        linked = net_id and net_id == uid and title == name and supplier == package
+        if not (mapped or linked):
+            checks.append(("reviewedPackage", package, name))
+    return checks
+
+
+def compare(board, netlist, *, packages=None):
     enet = obj(read_json(netlist), "enet")
     capture = obj(obj(board, "board").get("capture"), "board.capture")
     require(capture.get("identityVerified") is True and capture.get("documentType") == "pcb",
@@ -81,6 +159,8 @@ def compare(board, netlist):
             excluded.append(ref)
             del sch[ref]
     require(sch, "网表无要转入 PCB 的器件")
+    footprints = dict(matched=[], unchecked=[], mismatched=[])
+    native = {row["designator"]: row for row in board["components"]}
     for ref in sorted(sch.keys() | pcb.keys()):
         if ref not in sch or ref not in pcb:
             check(ref, ref in sch, ref in pcb)
@@ -88,6 +168,15 @@ def compare(board, netlist):
         uid, pins = sch[ref]
         other, pads = pcb[ref]
         check(f"{ref}.uniqueId", uid, other)
+        details = footprint_evidence(enet["components"][uid]["props"], native[ref], (packages or {}).get(ref))
+        if details is None:
+            footprints["unchecked"].append(ref)
+        elif details:
+            footprints["mismatched"].append(ref)
+            for key, expected, actual in details:
+                check(f"{ref}.{key}", expected, actual)
+        else:
+            footprints["matched"].append(ref)
         for n in sorted(pins.keys() | pads.keys()):
             at = f"{ref}.{n}"
             check(at, pins.get(n), pads.get(n))
@@ -97,7 +186,7 @@ def compare(board, netlist):
                     blank.append(at)
     return {"status": "mismatch" if issues else "match", "scope": "component-pin-net-assignment",
             "boardFingerprint": fingerprint(board), "netlistSha256": hashlib.sha256(netlist).hexdigest(),
-            "pairs": pairs, "blankNetworks": blank, "schematicOnly": sorted(excluded),
+            "footprints": footprints, "pairs": pairs, "blankNetworks": blank, "schematicOnly": sorted(excluded),
             "standalonePadsOutsideScope": len(array(board.get("standalonePads", []), "standalonePads")),
             "issues": issues}
 

@@ -85,10 +85,10 @@ def approved(design):
     return contract, approval, plan
 
 
-def compare_board(board, enet):
+def compare_board(board, enet, *, packages=None):
     from schematic_parity import compare
 
-    return compare(board, enet)
+    return compare(board, enet, packages=packages)
 
 
 def board_invariants(board):
@@ -379,10 +379,19 @@ def transfer_basis(design, sch, bom, cost_basis_sha256, cost_ref, pcb_write_ref)
     contract, _, plan = approved(design)
     checked = validate_design_evidence(contract, plan, search_paths=(design,))
     basis = cost_basis(checked, bom, sch / "board.enet", cost_basis_sha256)
+    # The review already binds each internal component ID to its BOM package.
+    # Join through the plan's designator, never the editor's transient primitive ID.
+    selected = {cid: row for row in checked["design"]["selections"] for cid in row["component_ids"]}
+    packages = {
+        part["ref"]: {k: selected[part["id"]][k] for k in ("package", "footprint_uuid", "footprint_name")
+                      if k in selected[part["id"]]}
+        for part in plan["components"]
+    }
     return dict(
         contract=digest(contract),
         plan=digest(plan),
         basis=basis,
+        packages=packages,
         costDecision=cost_ref,
         pcbDecision=pcb_write_ref,
     )
@@ -492,6 +501,10 @@ def transfer(
     require(
         hashlib.sha256(enet).hexdigest() == basis["basis"]["netlist_sha256"], "Schematic export changed"
     )
+    setup()
+    from desktop_online import read_json
+    from schematic_parity import compare_declared_packages
+    compare_declared_packages(read_json(enet), basis["packages"])
     blank_receipt = load(blank / "inventory.json")
     out.mkdir(mode=0o700, parents=True, exist_ok=False)
     dump(out / "transfer-basis.json", basis)
@@ -559,8 +572,11 @@ def transfer(
         dump(p / "import.json", rc)
         board = capture_board(e)
         dump(p / "imported.json", board)
-        parity = compare_board(board, enet)
+        parity = compare_board(board, enet, packages=basis["packages"])
         dump(p / "parity.json", parity)
+        if parity["footprints"]["mismatched"]:
+            raise OfficialError("Imported footprint differs from selection or netlist: "
+                                + ", ".join(parity["footprints"]["mismatched"]) + ". See pcb/parity.json")
         require(parity["status"] == "match", "Imported pad/net mismatch")
         require(
             board["outline"]["nativePath"] == path and board["outline"]["primitiveId"] == edge,
@@ -600,7 +616,7 @@ def transfer(
 
         dump(p / "geometry.json", geometry_compare(board, actual))
         dump(out / "board.json", actual)
-        check = compare_board(actual, enet)
+        check = compare_board(actual, enet, packages=basis["packages"])
         dump(out / "parity.json", check)
         require(
             check["status"] == "match" and actual["outline"]["primitiveId"] == edge,

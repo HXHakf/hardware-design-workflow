@@ -43,6 +43,90 @@ class SeparationTests(unittest.TestCase):
         self.board["copper"]["lines"].append(dict(self.line,net="NOT-SDA",primitiveId="second",startX=30))
         with self.assertRaises(ValueError):self.plan()
 
+    def test_different_net_cannot_cross_the_destination_pad(self):
+        self.line.update(net="SCL", startX=22, endX=77, startY=241, endY=241)
+        # J1.2 is SDA. SCL is the only track, so no component net touches existing copper.
+        for mode in ("online", "half_offline"):
+            self.board["capture"]["mode"] = mode
+            with self.subTest(mode=mode), self.assertRaisesRegex(ValueError, r"J1\.2.*SDA.*SCL"):
+                self.plan()
+        self.line["layer"] = 2
+        self.assertEqual(self.plan()["count"], 1)
+        fixture.by_ref(self.board["components"], "J1", "designator")["pads"][1]["layer"] = 12
+        with self.assertRaisesRegex(ValueError, "J1"):
+            self.plan()
+
+    def test_native_spacing_uses_edges_not_centres(self):
+        # Moved pad at y=241, half height 7 mil. Half track width 4 and minimum gap 10.
+        self.line.update(net="SCL", startX=22, endX=77, startY=261, endY=261)
+        with self.assertRaisesRegex(ValueError, "J1"):
+            self.plan()
+        self.line.update(startY=262, endY=262)
+        self.assertEqual(self.plan()["count"], 1)
+        self.line.update(startY=241, endY=241)
+        del self.board["rules"]["spacingMil"]
+        with self.assertRaisesRegex(ValueError, "J1"):
+            self.plan()
+
+    def test_different_net_arc_via_and_fill_are_not_invisible(self):
+        copper = self.board["copper"]
+        copper["lines"] = []
+        self.board["routedLines"] = 0
+        for kind, row in (
+            ("vias", dict(x=47, y=241, diameter=18, holeDiameter=8)),
+            ("arcs", dict(startX=47, startY=241, endX=90, endY=310, arcAngle=90, layer=1, lineWidth=8)),
+            ("fills", dict(layer=1, fillMode="SOLID", source=[20, 220, "L", 70, 220, 70, 255, 20, 255, 20, 220])),
+        ):
+            copper[kind] = [dict(row, primitiveId="obstacle", net="SCL")]
+            with self.subTest(kind=kind), self.assertRaisesRegex(ValueError, "J1"):
+                self.plan()
+            copper[kind] = []
+
+    def test_different_net_remote_trace_still_requires_native_readback(self):
+        self.line.update(net="SCL")
+        self.plan()
+        case = self.case
+        live = Mock()
+        live.capture.return_value = self.board
+        live.check_drc.return_value = dict(passed=False, total=1)
+        with self.assertRaisesRegex(ValueError, "DRC"):
+            wb.apply_live(self.board, case.project, case.candidate, case.target, live)
+        live.check_drc.assert_called_once_with("drc-baseline")
+        live.modify.assert_not_called()
+
+    def test_clear_adjustment_reports_the_physical_gap(self):
+        self.line.update(net="SCL", startX=22, endX=77, startY=241, endY=241)
+        self.case.select()
+        self.case.coords("J1", 30, 190, 180)
+        result = self.case.plan()
+        row = next(r for r in result["copperCheck"]["nearest"] if r["pad"] == "J1.2")
+        self.assertEqual((row["net"], row["otherNet"], row["defaultSpacingMil"]), ("SDA", "SCL", 10))
+        self.assertAlmostEqual(row["gapMil"], 19)
+
+    def test_only_new_native_violations_stop_other_net_moves(self):
+        self.line.update(net="SCL")
+        self.plan()
+        case = self.case
+        observed = copy.deepcopy(self.board)
+        j = fixture.by_ref(observed["components"], "J1", "designator")
+        j.update(x=52, y=230, rotation=180, bbox=dict(minX=-57, maxX=117, minY=169, maxY=271))
+        for pad, (x, y) in zip(j["pads"], [(-16, 241), (47, 241), (92, 241)]):
+            pad.update(x=x, y=y, rotation=180, width=pad["height"], height=pad["width"])
+        for switch in (False, True):
+            live = Mock()
+            live.capture.side_effect = [self.board, observed, observed, observed]
+            existing = dict(passed=False, total=1, violations=[dict(rule="old", objs=["unrelated"])])
+            replaced = dict(passed=False, total=1, violations=[dict(rule="short", objs=["new"])])
+            live.check_drc.side_effect = [existing, replaced if switch else existing, existing]
+            if switch:
+                with self.assertRaisesRegex(ValueError, "new native DRC"):
+                    wb.apply_live(self.board, case.project, case.candidate, case.target, live)
+                live.save_reload.assert_not_called()
+            else:
+                result = wb.apply_live(self.board, case.project, case.candidate, case.target, live)
+                self.assertEqual(result["nativeDrcCounts"]["drc-after-reload"], 1)
+                live.save_reload.assert_called_once()
+
     def test_insufficient_capture_never_relaxes(self):
         for obj,key,value in ((self.board,"partial",["unknown"]), (self.board,"routedLines",2),
                 (self.board,"copperLayers",4), (self.board["copper"],"vias",[dict(net="SDA")]),

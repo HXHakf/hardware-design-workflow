@@ -68,15 +68,29 @@ def event_budget(events, period, reg, vnom, rows):
                     changes.setdefault(right, []).append((i, -1))
     active, best, window, highest = set(), [], None, 0
     edges = sorted(changes)
+    # The sweep cuts at zero only for accounting. Compare complete continuous
+    # windows on a ring, leaving a crossing end time in the next period.
+    first = None
+    left = None
+    last_ids = None
     for t, end in zip(edges, edges[1:]):
         for i, sign in sorted(changes[t], key=lambda item: item[1]):
             if sign < 0:
-                active.remove(i)
-            else:
+                active.discard(i)
+            elif peaks[i]:
                 active.add(i)
-        total = math.fsum(peaks[i] for i in active)
-        if total > highest or (total == highest and window and end-t > window[1]-window[0]):
-            best, highest, window = sorted(active), total, (t, end)
+        ids = tuple(sorted(active))
+        if ids != last_ids:
+            left, last_ids = t, ids
+        if not ids:
+            continue
+        if left == 0:
+            first = ids, end
+        elif end == cycle and first and first[0] == ids:
+            end += first[1]
+        total = math.fsum(peaks[i] for i in ids)
+        if total > highest or (total == highest and window and end-left > window[1]-window[0]):
+            best, highest, window = list(ids), total, (left, end)
     # Legacy events have unknown relative timing. Include them once in the upper bound.
     ids = best + untimed
     return {
@@ -214,6 +228,8 @@ def render(cfg, res):
     window = p["window_ms"]
     when = f" [{window[0]:g}, {window[1]:g}) ms" if window else ""
     out.append(f"{label}{when}「{p['event']}」负载增量 {p['load_peak_mA']:.1f} mA，电池侧 {p['battery_peak_mA']:.1f} mA")
+    if window and window[1] > cfg["period_s"] * 1000:
+        when += "（跨周期连续）"
     verdict = "待核实，缺 " + ", ".join(p["missing"]) if p["missing"] else ("估算满足" if p["ok"] else "估算不满足")
     out.append(f"  {p['eol_voltage_V']:.2f} V − {p['battery_peak_mA']/1000:.4f} A × {p['series_resistance_ohm']:.2f} Ω = {p['voltage_at_peak_V']:.2f} V"
                f"  (要求 ≥ {p['min_required_V']:.2f} V) → {verdict}")

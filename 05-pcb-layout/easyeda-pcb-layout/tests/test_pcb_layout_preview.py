@@ -35,6 +35,30 @@ class PageAssets(HTMLParser):
 
 
 class PreviewTests(unittest.TestCase):
+    def test_preview_publish_retains_an_empty_directory_claimed_during_render(self):
+        from unittest.mock import patch
+        import preview
+
+        with tempfile.TemporaryDirectory() as raw:
+            dest = Path(raw) / "预览 with space"
+            original = preview.render
+            reserved = []
+            def competing_render(*args, **kwargs):
+                body = original(*args, **kwargs)
+                dest.mkdir()
+                reserved.append(dest.stat().st_ino)
+                return body
+
+            board = SKILL / "examples/synthetic-board.json"
+            with patch.object(preview, "render", side_effect=competing_render):
+                with self.assertRaises(FileExistsError):
+                    make_preview(board, None, dest, auto_constraints=True)
+            self.assertEqual(reserved, [dest.stat().st_ino])
+            self.assertEqual(list(dest.iterdir()), [])
+            self.assertEqual(list(dest.parent.iterdir()), [dest])
+            dest.rmdir()
+            self.assertTrue(make_preview(board, None, dest, auto_constraints=True).is_file())
+
     def test_self_contained_page_and_matching_writeback_model(self):
         example = SKILL / "examples"
         with tempfile.TemporaryDirectory() as raw:

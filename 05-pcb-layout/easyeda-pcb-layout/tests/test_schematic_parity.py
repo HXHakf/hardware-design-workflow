@@ -58,6 +58,31 @@ class ParityTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'U1.1'):
             parity.compare(self.board, self.raw)
 
+    def test_native_footprint_identity_and_reviewed_alias(self):
+        uid = self.u1['uniqueId']
+        props = self.net['components'][uid]['props']
+        props.update(Footprint='a'*32, FootprintName='FP-SENSOR')
+        self.u1.update(footprint='FP-SENSOR', footprintIdentity={'uuid':'a'*32, 'name':'FP-SENSOR'})
+        raw = json.dumps(self.net).encode()
+        result = parity.compare(self.board, raw)
+        self.assertEqual(result['footprints']['matched'], ['U1'])
+        self.u1['footprintIdentity']['uuid'] = 'b'*32
+        self.assertEqual(parity.compare(self.board, raw)['status'], 'mismatch')
+        self.u1['footprintIdentity']['uuid'] = 'a'*32
+        expected = {'U1': {'package':'LGA', 'footprint_uuid':'a'*32}}
+        self.assertEqual(parity.compare(self.board, raw, packages=expected)['status'], 'match')
+        props['Footprint'] = 'b'*32
+        self.assertEqual(parity.compare(self.board, json.dumps(self.net).encode(), packages=expected)['status'], 'mismatch')
+
+    def test_equal_pin_count_cannot_mask_a_package_change(self):
+        props = self.net['components'][self.u1['uniqueId']]['props']
+        props['Footprint'] = '0805'
+        self.u1['footprint'] = '0402'
+        result = parity.compare(self.board, json.dumps(self.net).encode())
+        self.assertEqual(result['status'], 'mismatch')
+        self.assertEqual(result['pairs'], 14)
+        self.assertIn('U1', result['issues'][0]['at'])
+
     def test_unknown_is_never_a_blank_net(self):
         for val in (None, 0, ' ', 'unknown'):
             self.board['components'][-1]['pads'][0]['net'] = val

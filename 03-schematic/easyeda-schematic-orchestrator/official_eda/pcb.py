@@ -135,7 +135,7 @@ def export_pcb(editor, kind, path, *, model_mode="Parts"):
         "gerber": "return await eda.pcb_ManufactureData.getGerberFile('board', false, 'mm', {integerNumber: 4, decimalNumber: 5});",
         "placement": "return await eda.pcb_ManufactureData.getPickAndPlaceFile('placement', 'csv', 'mm');",
         "bom": "return await eda.pcb_ManufactureData.getBomFile('bom', 'csv');",
-        "netlist": "return await eda.pcb_ManufactureData.getNetlistFile();",
+        "netlist": "return await eda.pcb_ManufactureData.getNetlistFile('board.enet', 'JLCEDA');",
         "obj": "return await eda.pcb_ManufactureData.get3DFile('board', 'obj', ['Component Model'], input.modelMode, false);",
         "step": "return await eda.pcb_ManufactureData.get3DFile('board', 'step', ['Component Model'], input.modelMode, false);",
         "ipc": "return await eda.pcb_ManufactureData.getIpcD356AFile('board');",
