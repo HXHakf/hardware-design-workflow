@@ -2,6 +2,7 @@
 from datetime import datetime
 from decimal import Decimal
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -36,6 +37,40 @@ def amounts(values, divisor=1):
     return result
 
 
+def quote_terms(quote):
+    if quote is None:
+        return None
+    require(isinstance(quote, dict), 'quote must be object or null')
+    terms = {'minimum_order_quantity': 1, 'order_multiple': 1, **quote}
+    for key in ('minimum_order_quantity', 'order_multiple', 'tier_quantity', 'purchase_quantity'):
+        require(type(terms.get(key)) is int and terms[key] > 0, f'invalid quote {key}')
+    money(terms.get('unit_price'))
+    return terms
+
+
+def purchase_lines(bom):
+    """Group only identified board parts. Keep the original evidence untouched."""
+    grouped = {}
+    for index, row in enumerate(bom):
+        code = row.get('lcsc')
+        if isinstance(code, str):
+            code = code.strip().upper()
+        key = ('line', index)
+        if not row.get('external') and isinstance(code, str) and re.fullmatch(r'C[0-9]+', code):
+            key = ('lcsc', code)
+        if key not in grouped:
+            grouped[key] = dict(row, component_ids=list(row.get('component_ids', [])),
+                                source_rows=[index])
+            continue
+        first = grouped[key]
+        require((first['model'], first['package']) == (row['model'], row['package']),
+                f'{code}: inconsistent model or package for one order code')
+        first['source_rows'].append(index)
+        first['component_ids'].extend(row['component_ids'])
+        first['quantity'] += row['quantity']
+    return list(grouped.values())
+
+
 def batch_cost(design, sources):
     """Sum landed quantities once per purchasing line. Fees are for the whole batch."""
     builds = design['build_quantity']
@@ -47,27 +82,41 @@ def batch_cost(design, sources):
         values[currency] = values.get(currency, Decimal(0)) + amount
         totals[currency] = totals.get(currency, Decimal(0)) + amount
 
-    for row in design['bom']:
+    for row in purchase_lines(design['bom']):
         group = 'external' if row.get('external') else 'board'
         needed = row['quantity'] * builds
         item = dict(group=group, model=row['model'], package=row['package'], needed=needed,
                     purchase_quantity=None, surplus=None)
+        item.update(quantity=row['quantity'], component_ids=row['component_ids'], source_rows=row['source_rows'])
+        if row.get('lcsc'):
+            item['lcsc'] = row['lcsc']
         items.append(item)
-        quote = row.get('quote')
-        if quote is None:
-            missing.append(row['model'] + ' / ' + row['package'])
+        quotes = [quote_terms(design['bom'][i].get('quote')) for i in row['source_rows']]
+        for terms in quotes:
+            if terms is not None:
+                check_source(terms, sources)
+        quote = quotes[0]
+        # Keep the rest of the estimate usable. Never silently choose a seller,
+        # a price tier or a quotation for a different purchase quantity.
+        title = f"{row.get('lcsc') or row['model']} / {row['package']}"
+        if any(q != quote for q in quotes[1:]):
+            item['review'] = f"{title} 报价不一致或缺失，按合并净用量 {needed} 件复核"
+            missing.append(item['review'])
             continue
-        require(isinstance(quote, dict), 'quote must be object or null')
-        minimum = quote.get('minimum_order_quantity', 1)
-        step = quote.get('order_multiple', 1)
-        require(all(type(n) is int and n > 0 for n in (minimum, step)), 'invalid order minimum or multiple')
+        if quote is None:
+            missing.append(title)
+            continue
+        minimum, step = quote['minimum_order_quantity'], quote['order_multiple']
         buy = ((max(needed, minimum) + step - 1) // step) * step
-        require(type(quote.get('purchase_quantity')) is int and quote['purchase_quantity'] == buy,
-                'quote purchase quantity differs from build, order minimum or multiple')
-        tier = quote.get('tier_quantity')
-        require(type(tier) is int and 0 < tier <= buy, 'invalid quote pricing tier')
-        price = money(quote.get('unit_price'))
-        currency = check_source(quote, sources)
+        if quote['purchase_quantity'] != buy and len(quotes) > 1:
+            item['review'] = f"{title} 合并后应买 {buy} 件，原报价数量为 {quote['purchase_quantity']} 件"
+            item['required_purchase_quantity'] = buy
+            missing.append(item['review'])
+            continue
+        require(quote['purchase_quantity'] == buy, 'quote purchase quantity differs from build, order minimum or multiple')
+        require(quote['tier_quantity'] <= buy, 'invalid quote pricing tier')
+        price = money(quote['unit_price'])
+        currency = quote['currency']
         add(group, currency, price * buy)
         net[currency] = net.get(currency, Decimal(0)) + price * needed
         item.update(purchase_quantity=buy, surplus=buy-needed, currency=currency,
@@ -118,6 +167,11 @@ def cost_basis(checked, bom, netlist, previous=None):
         raise Refused('design review: could not read both exports') from exc
     design = checked['design']
     basis = {k: design[k] for k in ('build_quantity', 'bom', 'batch_fees', 'binding_budget') if k in design}
+    # A pre-grouping result for the same files may have charged several minima.
+    # Leave unrelated, previously reviewed price bases unchanged.
+    lines = purchase_lines(design['bom'])
+    if len(lines) != len(design['bom']):
+        basis['purchase_groups'] = [line['source_rows'] for line in lines]
     fields = dict(bom_sha256=bom_hash, netlist_sha256=net_hash,
                   quote_basis_sha256=digest(basis))
     current = digest(fields)

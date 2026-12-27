@@ -242,7 +242,9 @@ def evaluate(requirements, require_target=False):
 
 def contract_from(requirements, target=None, *, local_write=None, online_write=None):
     report = evaluate(requirements)
-    if not report['ready']: raise Refused('requirements incomplete: ' + str(report['questions'] or report['selection_tasks'] or report['errors']))
+    if not report['ready']:
+        reasons = report['questions'] or report['selection_tasks'] or report['errors'] or report.get('research_tasks')
+        raise Refused('requirements incomplete: ' + str(reasons))
     contract = {'schema_version': 1, 'requirements': report['values'], 'defaults': report['defaults'],
                 'scope': 'test-project-only', 'acceptance': ['exact-pin-net-nc', 'native-drc', 'structural-check',
                 'bridge-check', 'geometry', 'save-reload-readback'], 'exclusions': ['pcb', 'firmware', 'hardware-validation']}

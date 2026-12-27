@@ -157,6 +157,65 @@ class DesignReviewTests(unittest.TestCase):
             self.publish(r, changed)
             self.assertFalse(self.cli('assess', self.root / 'requirements.json')['ready'])
 
+    def test_same_order_code_pays_one_minimum_across_designators(self):
+        r, d = self.fixture()
+        a, b = [x for x in d['bom'] if x['model'].startswith('4700ohm')]
+        for row in (a, b):
+            row['lcsc'] = 'C00000001'
+            row['quote'].update(minimum_order_quantity=50, order_multiple=10,
+                                purchase_quantity=50, tier_quantity=50)
+        combined = deepcopy(d)
+        first, second = [x for x in combined['bom'] if x.get('lcsc')]
+        first['quantity'] = 2
+        first['component_ids'].extend(second['component_ids'])
+        combined['bom'].remove(second)
+        cost, other = compare_bom_costs([d, combined])
+        self.assertEqual(cost['known_subtotal'], other['known_subtotal'])
+        line, = [i for i in cost['items'] if i.get('lcsc') == a['lcsc']]
+        self.assertEqual((line['needed'], line['purchase_quantity'], line['surplus']), (20, 50, 30))
+        self.assertEqual(line['component_ids'], a['component_ids']+b['component_ids'])
+        self.contract_cli(self.publish(r, d))
+        md = (self.root / 'contract.md').read_text()
+        self.assertEqual(md.count('C00000001'), 1)
+        self.assertIn('| 2 | 50 | 30 |', md)
+        self.assertIn(d['bom'][-1]['model'], md)
+        for row in (a, b):
+            row['quote'].update(minimum_order_quantity=11, order_multiple=15,
+                                purchase_quantity=30, tier_quantity=15)
+        line, = [i for i in bom_status(d, {'source': {}})['items'] if i.get('lcsc')]
+        self.assertEqual(line['purchase_quantity'], 30)
+
+    def test_grouping_respects_identity_quote_and_scope(self):
+        _, d = self.fixture()
+        a, b = [x for x in d['bom'] if x['model'].startswith('4700ohm')]
+        sources = {'source': {}}
+        self.assertEqual(len(bom_status(d, sources)['items']), len(d['bom']))
+        a['lcsc'], b['lcsc'] = 'C10001', 'C10002'
+        self.assertEqual(len(bom_status(d, sources)['items']), len(d['bom']))
+        b['lcsc'] = 'c10001'
+        for row in (a, b):
+            row['quote'].update(minimum_order_quantity=20, purchase_quantity=20)
+        for key, value in [('unit_price', 0.3), ('currency', 'USD'), ('minimum_order_quantity', 17),
+                           ('source_id', 'other'), ('purchase_quantity', 23)]:
+            prev = b['quote'].copy()
+            b['quote'][key] = value
+            result = bom_status(d, {'source': {}, 'other': {}})
+            self.assertFalse(result['complete'])
+            self.assertTrue(any('C10001' in s for s in result['missing_quotes']))
+            with self.assertRaisesRegex(Refused, 'unknown quotes'):
+                bom_status(dict(d, complete_cost_comparison=True), {'source':{}, 'other':{}})
+            b['quote'] = prev
+        for key, value in [('unit_price', True), ('source_id', 'other')]:
+            prev = b['quote'].copy()
+            b['quote'][key] = value
+            with self.subTest(key=key), self.assertRaises(Refused):
+                bom_status(d, sources)
+            b['quote'] = prev
+        d['bom'].append(dict(a, external=True, component_ids=[]))
+        self.assertEqual(bom_status(d, sources)['subtotals']['external']['CNY'], 2)
+        b['quote'] = None
+        self.assertFalse(bom_status(d, sources)['complete'])
+
     def test_moq_pack_step_external_and_batch_services(self):
         r, d = self.fixture()
         first = d['bom'][0]

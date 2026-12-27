@@ -38,9 +38,86 @@
     zoomed = true;
   }
 
+  // Match the physical projections in placement_copper.py. Keep unknown
+  // native shapes explicit and let the command recalculate from the raw board.
+  function edges(points, closed) {
+    const result = [];
+    for (let i = 1; i < points.length; i++) result.push([points[i-1], points[i]]);
+    if (closed || points.length === 1) result.push([points[points.length-1], points[0]]);
+    return result;
+  }
+
+  function gap(pad, points, object) {
+    const g = LP.geometry, copper = object.points.map(([x,y]) => ({x,y}));
+    if ((pad.closed && g.pointInPolygon(copper[0], points)) ||
+        (object.closed && g.pointInPolygon(points[0], copper))) return 0;
+    const segments = edges(copper, object.closed);
+    let d = Infinity;
+    for (const [a,b] of edges(points, pad.closed)) for (const [c,e] of segments) {
+      if (g.segIntersect(a,b,c,e)) return 0;
+      d = Math.min(d, g.pointSegDist(a,c,e), g.pointSegDist(b,c,e), g.pointSegDist(c,a,b), g.pointSegDist(e,a,b));
+    }
+    return Math.max(0, d - pad.radius - object.radius);
+  }
+
+  function landingIssues(project, data) {
+    if (project.source !== data.source) return [];
+    const {pads, objects, unresolved} = data.landing;
+    const issues = [], origin = project.easyeda.originMil;
+    const moved = project.parts.filter(p => p.placed && p.sourcePose &&
+      ['x','y','rot','side'].some(k => p.placed[k] !== p.sourcePose[k]));
+    if (moved.length && unresolved.length) {
+      issues.push({id:'landing-unknown', rule:'landing-review', severity:'P1', check:'原生铜形状',
+        refs:moved.map(p => p.ref), msg:'有 '+unresolved.length+' 项铜形状或间距规则待核对。', fix:'用原生 DRC 复核实际间距。'});
+    }
+    for (const item of moved) for (const pad of pads[item.ref] || []) {
+      const points = pad.points.map(([x,y]) => {
+        const pos = LP.model.toWorld(x, y, item.placed);
+        return {x:pos.x / mil + origin.x, y:pos.y / mil + origin.y};
+      });
+      const xs = points.map(p => p.x), ys = points.map(p => p.y);
+      const x0 = Math.min(...xs)-pad.radius, y0 = Math.min(...ys)-pad.radius;
+      const x1 = Math.max(...xs)+pad.radius, y1 = Math.max(...ys)+pad.radius;
+      for (const obj of objects) {
+        if ((pad.net && pad.net === obj.net) ||
+            (pad.layer !== 12 && obj.layer !== 12 && pad.layer !== obj.layer)) continue;
+        const custom = data.landing.spacingOverrides;
+        const nativeOnly = custom.includes('*') || custom.includes(pad.net) || custom.includes(obj.net);
+        const clearance = nativeOnly ? 0 : obj.clearance[pad.layer === 12 ? 1 : 0];
+        const [a,b,c,d] = obj.bounds;
+        if (x0 > c+clearance || x1 < a-clearance || y0 > d+clearance || y1 < b-clearance) continue;
+        const distance = gap(pad, points, obj);
+        if (distance > 1e-8 && distance+1e-8 >= clearance) continue;
+        const contact = distance <= 1e-8;
+        const detail = contact ? '接触' : '净距 '+distance.toFixed(3)+' mil，小于 '+clearance+' mil';
+        issues.push({id:'landing:'+item.ref+':'+pad.pin+':'+obj.id, rule:'landing-copper',
+          severity:contact?'P0':'P1', check:'异网铜间距', refs:[item.ref],
+          msg:item.ref+'.'+pad.pin+' ('+(pad.net || 'NC')+') 与 '+(obj.net || 'NC')+' 异网铜'+detail+'。',
+          fix:'调整摆位或核对原走线，再检查铜间距。', obstacle:obj,
+          marker:[(x0+x1)/2,(y0+y1)/2], layer:pad.layer === 12 ? obj.layer : pad.layer});
+      }
+    }
+    return issues;
+  }
+
+  function drawConflicts(renderer) {
+    const app = renderer.app, ctx = renderer.ctx;
+    for (const issue of app.ev?.issues || []) {
+      if (!issue.obstacle || (issue.layer !== 12 && issue.layer !== (app.flipped ? 2 : 1))) continue;
+      const obj = issue.obstacle, line = obj.points.map(p => world(app, p));
+      if (obj.closed) line.push(line[0]);
+      if (line.length > 1) LP.routes.drawPaths(renderer, [{points:line, color:'#ff674e', width:Math.max(.05, obj.radius*2*mil)}]);
+      const p = renderer.boardToScreen(...world(app,issue.marker));
+      ctx.save(); ctx.beginPath(); ctx.arc(p.x,p.y,14,0,2*Math.PI);
+      ctx.lineWidth = 5; ctx.strokeStyle = '#4e1812'; ctx.stroke();
+      ctx.lineWidth = 2.5; ctx.strokeStyle = '#ff876a'; ctx.stroke(); ctx.restore();
+    }
+  }
+
   function draw(renderer) {
     const app = renderer.app;
     LP.routes.drawPaths(renderer, paths(app));
+    drawConflicts(renderer);
     if (!selected?.pointMil || !compatible(app) || app.view !== '2d' ||
         (selected.layer !== 12 && selected.layer !== (app.flipped ? 2 : 1))) return;
     const p = renderer.boardToScreen(...world(app, selected.pointMil));
@@ -85,7 +162,9 @@
       el('cam-silk-state').textContent = same ? status[data.silkGraphicsStatus] :
         '试排已改变，写回并重新导出后可核对新摆位的制造图。';
     }
-    el('inspection-status').textContent = !same ? '试排已改变布局，恢复原布局后可查看快照标记。' :
+    const conflicts = app.ev?.issues.some(i => i.rule === 'landing-copper');
+    el('inspection-status').textContent = !same && conflicts ? '红圈标出与原有铜冲突的焊盘。移动后须重新做原生 DRC。' :
+      !same ? '试排已改变布局，恢复原布局后可查看快照标记。' :
       app.view !== '2d' ? '实际走线和检查标记显示在 2D 页。' : '';
     el('copper-net').disabled = !visible;
     el('copper-fit').disabled = !visible || !paths(app).length;
@@ -111,7 +190,7 @@
       const data = app.inspection;
       const valid = data && data.source === app.p.source;
       el('cam-silk').hidden = !valid || !data.silkGraphicsStatus;
-      el('inspection-panel').hidden = !valid || (data.known && !data.tracks.length && !data.skipped && !data.drc);
+      el('inspection-panel').hidden = !valid || (data.known && !data.tracks.length && !data.skipped && !data.drc && !data.landing);
       el('native-drc').hidden = !valid || !data.drc;
       setTracks(app, []); findings = []; selected = null; zoomed = false;
       if (!valid) return;
@@ -160,5 +239,5 @@
     for (const event of ['change', 'view', 'dragmove', 'dragend']) app.on(event, () => refresh(app));
   }
 
-  LP.inspection = {init, draw, paths, refresh};
+  LP.inspection = {init, draw, paths, refresh, landingIssues};
 })(globalThis.LP = globalThis.LP || {});

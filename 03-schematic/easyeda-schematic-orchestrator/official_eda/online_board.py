@@ -85,10 +85,23 @@ def approved(design):
     return contract, approval, plan
 
 
-def compare_board(board, enet):
+def reviewed_packages(checked, plan):
+    if checked["review_mode"] != "new":
+        return {}
+    # The review already binds each internal component ID to its BOM package.
+    # Join through the plan's designator, never the editor's transient primitive ID.
+    selected = {cid: row for row in checked["design"]["selections"] for cid in row["component_ids"]}
+    return {
+        part["ref"]: {k: selected[part["id"]][k] for k in ("package", "footprint_uuid", "footprint_name", "supplier_footprint")
+                      if k in selected[part["id"]]}
+        for part in plan["components"]
+    }
+
+
+def compare_board(board, enet, *, packages=None):
     from schematic_parity import compare
 
-    return compare(board, enet)
+    return compare(board, enet, packages=packages)
 
 
 def board_invariants(board):
@@ -134,6 +147,13 @@ def bound(
         require(
             page is None or page == t["document_uuid"], "A different document requires its pinned roster"
         )
+    # Only the readback context carries the optional mapping. Never alter the
+    # contract target, its lock identity or any argument sent to the editor.
+    context = t
+    if kind == "pcb" and not writable and c.get("requirements", {}).get("design_review"):
+        from eso.design_review import validate_design_evidence
+        checked = validate_design_evidence(c, plan, search_paths=(design,))
+        context = dict(t, reviewed_footprints=reviewed_packages(checked, plan))
     with target_lock(baseline):
         ad = OfficialSchematic(mode="online", evidence=out / "cli")
         ad.bind_reviewed_target(c, approval, evidence_root=design)
@@ -161,7 +181,7 @@ def bound(
                 ),
             )
             view = editor if writable or session else InspectionOnly(editor)
-            yield view, t, plan
+            yield view, context, plan
         finally:
             if editor is not None and editor.dirty and editor.visible:
                 ad.client._record(
@@ -379,10 +399,12 @@ def transfer_basis(design, sch, bom, cost_basis_sha256, cost_ref, pcb_write_ref)
     contract, _, plan = approved(design)
     checked = validate_design_evidence(contract, plan, search_paths=(design,))
     basis = cost_basis(checked, bom, sch / "board.enet", cost_basis_sha256)
+    packages = reviewed_packages(checked, plan)
     return dict(
         contract=digest(contract),
         plan=digest(plan),
         basis=basis,
+        packages=packages,
         costDecision=cost_ref,
         pcbDecision=pcb_write_ref,
     )
@@ -492,6 +514,10 @@ def transfer(
     require(
         hashlib.sha256(enet).hexdigest() == basis["basis"]["netlist_sha256"], "Schematic export changed"
     )
+    setup()
+    from desktop_online import read_json
+    from schematic_parity import compare_declared_packages
+    compare_declared_packages(read_json(enet), basis["packages"])
     blank_receipt = load(blank / "inventory.json")
     out.mkdir(mode=0o700, parents=True, exist_ok=False)
     dump(out / "transfer-basis.json", basis)
@@ -559,8 +585,11 @@ def transfer(
         dump(p / "import.json", rc)
         board = capture_board(e)
         dump(p / "imported.json", board)
-        parity = compare_board(board, enet)
+        parity = compare_board(board, enet, packages=basis["packages"])
         dump(p / "parity.json", parity)
+        if parity["footprints"]["mismatched"]:
+            raise OfficialError("Imported footprint differs from selection or netlist: "
+                                + ", ".join(parity["footprints"]["mismatched"]) + ". See pcb/parity.json")
         require(parity["status"] == "match", "Imported pad/net mismatch")
         require(
             board["outline"]["nativePath"] == path and board["outline"]["primitiveId"] == edge,
@@ -600,7 +629,7 @@ def transfer(
 
         dump(p / "geometry.json", geometry_compare(board, actual))
         dump(out / "board.json", actual)
-        check = compare_board(actual, enet)
+        check = compare_board(actual, enet, packages=basis["packages"])
         dump(out / "parity.json", check)
         require(
             check["status"] == "match" and actual["outline"]["primitiveId"] == edge,
@@ -615,7 +644,7 @@ def transfer(
     require(post == ids and reviewed() == basis, "Handoff inputs changed after board transfer")
     from preview import make_preview
 
-    make_preview(out / "board.json", None, out / "preview", netlist=out / "design.enet")
+    make_preview(out / "board.json", None, out / "preview", netlist=out / "design.enet", packages=basis["packages"])
     return check
 
 
@@ -695,7 +724,8 @@ def dispatch(args, ap):
                 if data["counts"]["outline"] == 0:
                     dump(args.out / "parity.json", dict(status="not_checked", pairs=0, reason="missing_outline"))
                     raise OfficialError("PCB has no outline. Saved its inventory only. Pin parity is not checked.")
-                rc = compare_board(load(args.out / "board.json"), args.enet.read_bytes())
+                rc = compare_board(load(args.out / "board.json"), args.enet.read_bytes(),
+                                   packages=t.get("reviewed_footprints"))
                 dump(args.out / "parity.json", rc)
                 require(rc["status"] == "match" and not rc.get("issues"), "PCB physical pin nets differ")
                 data["physicalPins"] = rc["pairs"]

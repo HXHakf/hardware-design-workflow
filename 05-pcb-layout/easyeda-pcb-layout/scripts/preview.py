@@ -8,11 +8,12 @@ from board_model import project_from_dump
 from desktop_online import read_json
 import schematic_parity
 from inspection import drc_view, track_view
+from placement_copper import browser_projection
 from render_planner import render
 
 
 def make_preview(board_path, constraints_path, destination, native_3d=None, routes=None, drc_run=None, fab_run=None,
-                 *, netlist=None, auto_constraints=False, max_dist_mm=None):
+                 *, netlist=None, auto_constraints=False, max_dist_mm=None, packages=None):
     if destination.exists() or destination.is_symlink():
         raise FileExistsError(f"输出目录已存在，请另选新目录：{destination}")
     board_bytes = board_path.read_bytes()
@@ -28,7 +29,7 @@ def make_preview(board_path, constraints_path, destination, native_3d=None, rout
     elif max_dist_mm is not None:
         raise ValueError("--max-dist-mm 只用于 --auto-constraints")
     project = project_from_dump(board, constraints)
-    parity = schematic_parity.bind(project, board, netlist.read_bytes()) if netlist else None
+    parity = schematic_parity.bind(project, board, netlist.read_bytes(), packages=packages) if netlist else None
     assembly = None
     if native_3d is not None:
         from native_assembly import from_export
@@ -49,6 +50,9 @@ def make_preview(board_path, constraints_path, destination, native_3d=None, rout
             from route_review import make_review
             review = make_review(result / "routes", board_bytes, board, project, routes)
         inspection = {"source": project["source"], **track_view(board)}
+        clearance = browser_projection(board, project)
+        if clearance:
+            inspection["landing"] = clearance
         if fab_run is not None:
             from fab_preflight import evaluate
             page = result / "manufacturing.html"
@@ -65,7 +69,11 @@ def make_preview(board_path, constraints_path, destination, native_3d=None, rout
         (result / "project.json").write_text(json.dumps(project, ensure_ascii=False, indent=2,
                                                         allow_nan=False), encoding="utf-8")
         (result / "layout.html").write_text(html, encoding="utf-8")
-        result.rename(destination)
+        # Keep standalone installs and the online exporter on the same exclusive move.
+        from official_support import make_available
+        make_available()
+        from official_eda.artifacts import publish_directory
+        publish_directory(result, destination)
     return destination / "layout.html"
 
 

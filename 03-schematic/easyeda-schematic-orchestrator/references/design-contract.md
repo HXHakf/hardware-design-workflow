@@ -60,6 +60,7 @@ eso --mode "$MODE" --project-path "$PROJECT_FILE" contract "$RUN/requirements.js
 - `sources` 每项保存 `id/path/sha256/url/section`，以原始文件内容及章节定位查证。
 - `selections` 每项保存 `role/model/package/component_ids/source_ids/pinout_section/application_section/required_capabilities/capabilities`。
   功能能力必须覆盖所需能力，例如湿度采集必须声明并查证湿度能力。
+  料表封装与库封装名称不同时，可用已核实的 `footprint_uuid` 或 `footprint_name` 表达对应关系。供应商另有明确别名时可沿用已核实的 `supplier_footprint`。对应关系随选型证据审阅，首转、预览和写回沿用同一份记录。仅名称相似或引脚数相同不足以证明等效。
 - `required_parts` 每项保存 `role/component_ids/source_ids`。外接件可另加 `external_parts`，每项为 `model/package`。
 - `defaults` 每项保存 `field/value/reason/depends_on/source_ids`，无默认值时使用空数组。
 - `bom` 每项保存 `model/package/quantity/component_ids/source_ids/quote`。外接件使用空 component_ids 并声明 `external = true`。
@@ -93,6 +94,8 @@ eso --mode "$MODE" --project-path "$PROJECT_FILE" contract "$RUN/requirements.js
 ## 同版成本复核
 
 选型阶段按方案估价。转板前，保存并重开原理图，从全部图页导出当前 BOM 和 `.enet`。逐项核对位号、完整型号、封装、用量和不贴件。板上物料按订货号合并同款，外接成品和线束单列，随套装附送的附件只计一次。记录批量、币种、询价时间、报价来源、预算范围及未核项。
+
+同一立创订货号写在板料行的 `lcsc` 字段。工具按 C 号合并位号后计算一次起订量、购买倍数和余料，`items[].source_rows` 指向原始 BOM 行（从 0 起）。没有明确 C 号、只有相同型号或属于外接套件的行保留独立。合并后价格、来源、阶梯或数量依据不一致时，`missing_quotes` 列出待核项目，其他已知金额仍可使用。按合并实购量更新报价再比较预算。
 
 `quote.minimum_order_quantity` 和 `quote.order_multiple` 分别表示起订量和购买倍数，省略时均为 1。实际购买量先满足净用量和起订量，再向上取整到购买倍数。`purchase_quantity` 必须与计算结果一致，`tier_quantity` 不能高于实购量。比如 10 套各用 1 件，起订 11 件，5 件一包，需买 15 件，余 5 件。单价 0.10 元时每套净耗 0.10 元，实购分摊 0.15 元。
 

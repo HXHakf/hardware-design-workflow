@@ -126,7 +126,7 @@ class ExportFailure(TestCase):
             move = Mock(return_value=-1)
             with (
                 self.subTest(platform=platform),
-                patch.object(online_preview.sys, "platform", platform),
+                patch("sys.platform", platform),
                 patch.object(ctypes, "CDLL", return_value=SimpleNamespace(**{name: move})) as load_lib,
                 patch.object(ctypes, "get_errno", return_value=errno.EEXIST),
                 patch.object(Path, "rename", side_effect=AssertionError("unsafe fallback")),
@@ -142,7 +142,7 @@ class ExportFailure(TestCase):
                 with self.assertRaisesRegex(OSError, "Exclusive directory rename unavailable"):
                     online_preview._publish_directory(src, dst)
         with (
-            patch.object(online_preview.sys, "platform", "win32"),
+            patch("sys.platform", "win32"),
             patch.object(Path, "rename", side_effect=FileExistsError) as rename,
         ):
             with self.assertRaises(FileExistsError):
@@ -180,6 +180,46 @@ class ExportFailure(TestCase):
                 ob.dispatch(args, Mock())
         report = load(self.destination / "parity.json")
         self.assertEqual((report["status"], report["pairs"]), ("not_checked", 0))
+
+
+class ManufacturingNetlist(TestCase):
+    def test_native_export_requires_real_project_and_pin_parity(self):
+        from hashlib import sha256
+        from official_eda.online_fab import verify_exported_netlist
+
+        ob.setup()
+        examples = ob.resolve_pcb_skill() / "examples"
+        board = load(examples / "synthetic-board.json")
+        net = load(examples / "synthetic.enet")
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "board.enet"
+
+            def verify(raw, receipt=None):
+                path.write_bytes(raw)
+                info = dict(name=path.name, size=len(raw), sha256=sha256(raw).hexdigest())
+                return verify_exported_netlist(board, path, {"local": receipt or info})
+
+            item = next(iter(net["components"].values()))
+            item["props"]["color"] = "green"
+            data = json.dumps(net, sort_keys=True).encode()
+            self.assertEqual(verify(data)["pairs"], 14)
+            with self.assertRaisesRegex(ValueError, "changed"):
+                verify(data+b" ", dict(name=path.name, size=len(data), sha256=sha256(data).hexdigest()))
+            for raw in (b"not a netlist", b'{"components":{}}', b'{"x":1,"x":2}',
+                        json.dumps(dict(net, projectId="other")).encode()):
+                with self.subTest(raw=raw[:10]), self.assertRaises(ValueError):
+                    verify(raw)
+                self.assertNotEqual(load(path.with_name("export-parity.json"))["status"], "match")
+            next(iter(item["pinInfoMap"].values()))["net"] = "wrong"
+            with self.assertRaisesRegex(ValueError, "netlist"):
+                verify(json.dumps(net).encode())
+            self.assertTrue(load(path.with_name("export-parity.json"))["issues"])
+
+    def test_board_netlist_export_requests_jlceda(self):
+        from official_eda import pcb
+        with patch.object(pcb, "export_file") as export:
+            pcb.export_pcb(Mock(), "netlist", Path("board.enet"))
+            self.assertIn("getNetlistFile('board.enet', 'JLCEDA')", export.call_args.args[2])
 
 
 class NativeDefaults(TestCase):

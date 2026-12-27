@@ -135,6 +135,8 @@ class OnlineTransfer(TestCase):
         self.blank = self.root / "blank"
         self.dest = self.root / "new"
         r, d = fixture.fixture()
+        self.packages = {c["ref"]: next(row["package"] for row in d["bom"] if c["id"] in row["component_ids"])
+                         for c in d["electrical_intent"]["components"]}
         r["target_project"] = "Synthetic personal board"
         d["requirements_sha256"] = requirements_digest(r)
         fixture.publish(r, d)
@@ -178,7 +180,7 @@ class OnlineTransfer(TestCase):
             projectId=P,
             components={
                 c["id"]: dict(
-                    props={"Designator": c["ref"]},
+                    props={"Designator": c["ref"], "Footprint": self.packages[c["ref"]]},
                     pinInfoMap={
                         p["number"]: dict(number=p["number"], net=p["net"] or "") for p in c["pins"]
                     },
@@ -276,6 +278,24 @@ class OnlineTransfer(TestCase):
         with self.assertRaisesRegex(ValueError, "cost basis changed"):
             self.simulate(changed_bom=True)
         self.writer.invoke.assert_not_called()
+
+    def test_first_import_package_is_compared_before_a_bad_baseline_can_be_saved(self):
+        self.assertEqual(self.packages["C1"], "0805")
+        with self.assertRaisesRegex(OfficialError, "C1"):
+            self.simulate(imported="package")
+        self.writer.save.assert_not_called()
+
+    def test_wrong_package_in_both_netlist_and_import_cannot_override_selection(self):
+        c = next(x for x in self.net["components"].values() if x["props"]["Designator"] == "C1")
+        c["props"]["Footprint"] = "0402"
+        dump(self.enet, self.net)
+        reviewed = self.case.cli("design-evidence-check", self.root/"contract.json", "--plan", self.root/"plan.json",
+                                 "--bom", self.bom, "--netlist", self.enet)
+        self.options["cost_basis_sha256"] = reviewed["cost_basis"]["sha256"]
+        with self.assertRaisesRegex(ValueError, "C1"):
+            self.simulate(imported="package")
+        self.writer.invoke.assert_not_called()
+        self.writer.save.assert_not_called()
 
     def test_drift_after_import_stops_before_save(self):
         with self.assertRaisesRegex(OfficialError, "pad/net mismatch"):
@@ -393,7 +413,7 @@ class OnlineTransfer(TestCase):
                     x=20,
                     y=10,
                     rotation=90,
-                    footprint="synthetic",
+                    footprint=self.packages[c["props"]["Designator"]],
                     pads=[dict(padNumber=n, net=p["net"]) for n, p in c["pinInfoMap"].items()],
                 )
                 for uid, c in self.net["components"].items()
@@ -403,7 +423,9 @@ class OnlineTransfer(TestCase):
             board["components"][0]["pads"][0]["net"] = "WRONG"
 
         outlined = deepcopy(dict(board, components=[]))
-        if imported == "copper":
+        if imported == "package":
+            next(c for c in board["components"] if c["designator"] == "C1")["footprint"] = "0402"
+        elif imported == "copper":
             board["copper"]["lines"].append({"net": "SDA"})
         elif imported:
             board[imported] = ["unexpected"]

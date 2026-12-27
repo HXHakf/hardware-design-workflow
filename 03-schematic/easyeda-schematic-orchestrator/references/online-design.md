@@ -63,7 +63,11 @@ pcb-online --design "$DESIGN" --out "$TRANSFER" transfer \
   --cost-ref "$COST_REF" --pcb-write-ref "$PCB_REF"
 ```
 
-按已核准结构选择相切圆角半径。明确采用直角时填 0。实际导入前再次核对原生正文、ERC、网表、空板身份与核价材料。导入后保存、重开并逐脚比对，保留初始 DRC 和两次原生正文。板框或来源变化时先查差异。已有器件的板不重复导入。`handoff` 用于复核已匹配的单页图板，`--previous` 指向之前的同版快照目录，`--opening` 需同时给出该目录及首次导入的原始材料。
+按已核准结构选择相切圆角半径。明确采用直角时填 0。实际导入前再次核对原生正文、ERC、网表、空板身份与核价材料。导入后保存、重开并逐脚比对，保留初始 DRC 和两次原生正文。板框或来源变化时先查差异。已有器件的板不重复导入。
+
+首转按位号关联审定的器件、封装与网表。已知冲突在建板前报告。导入后检查实际库身份并保留 `pcb/parity.json`，保存重开后再核对 `parity.json`。`footprints` 分列匹配、不符及网表未提供足够信息的位号。原生 UUID 与封装名分开比较。封装别名按[已核实的选型映射](design-contract.md)处理。
+
+`handoff` 用于复核已匹配的单页图板，`--previous` 指向之前的同版快照目录，`--opening` 需同时给出该目录及首次导入的原始材料。
 
 ## 已有 PCB 复核和制造导出
 
@@ -76,6 +80,8 @@ pcb-online --design "$DESIGN" --roster "$ROSTER" --out "$OUTPUT" manufacture \
 ```
 
 单页工程省略 `--roster`。`ENET` 是所有原理图页共用的原生网表。先复核 `inventory.json`、`board.json` 和 `parity.json`，用该次已审查的 `hash` 填 `REVIEWED_PCB_SHA256`。导出前后核对同一工程和图板、正文摘要与原生 DRC。按需输出工程归档、网表、BOM、Gerber、钻孔、贴装坐标、IPC-D-356、OBJ 和 STEP。`preview` 中的独立页面供检查，布局估算与实际光绘分开看。原始工程标识、账号和窗口回执留在私有目录。导出不代表实板验收，也不发单、不付款。
+
+`parity.json` 记录输入的原理图网表核对结果。工作流另用[官方 PCB 导出接口](https://prodocs.easyeda.com/en/api/reference/pro-api.pcb_manufacturedata.getnetlistfile.html)请求 [JLCEDA 格式](https://prodocs.easyeda.com/en/api/reference/pro-api.esys_netlisttype.html)，按原生导出回执和实板快照复核新写出的 `board.enet`，见 `export-parity.json`。两份网表可有不同的字段顺序和显示属性。工程、器件身份和每脚网络分别核实。某个附件失败时保留原始证据，不能仅凭光绘检查通过认定整套交付完成。
 
 本仓库用合成板、模拟桌面和独立 Chromium 做软件回归。每次真实工程仍要按现场版本验证编辑、保存、重开和导出。
 

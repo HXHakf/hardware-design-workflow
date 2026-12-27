@@ -55,7 +55,7 @@
       return { ok: true, errors: [] };
     },
     evaluate() {
-      this.ev = LP.engine.evaluate(this.p, { boardConfirmed: this.boardConfirmed });
+      this.ev = LP.engine.evaluate(this.p, { boardConfirmed: this.boardConfirmed, inspection: this.inspection });
       return this.ev;
     },
 
@@ -333,7 +333,9 @@
       try {
         const candidate = LP.easyeda.candidate(this);
         this.download(`${this.slug()}-placement.json`, JSON.stringify(candidate, null, 2), 'application/json');
-        if (candidate.sourceOverhangs?.length)
+        if (this.ev.issues.some(i => i.rule === 'landing-copper' || i.rule === 'pad-distance'))
+          this.toast('已导出试排草稿。写回前请处理异网铜冲突或已指定的焊盘距离。', 'warn');
+        else if (candidate.sourceOverhangs?.length)
           this.toast('候选保留源板外伸位号：'+candidate.sourceOverhangs.join('、'),'warn');
       } catch (err) {
         LP.ui.showErrors([{path: '候选布局', msg: err.message}]);

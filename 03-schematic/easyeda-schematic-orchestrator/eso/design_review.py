@@ -214,6 +214,9 @@ def _check_design(design, requirements, search_paths, pinned_paths=()):
     selected = set()
     for row in _rows(design.get('selections'), 'selections'):
         _require(_text(row.get('role')) and _text(row.get('model')) and _text(row.get('package')), 'selection role/model/package required')
+        for key in ('footprint_name', 'footprint_uuid', 'supplier_footprint'):
+            if key in row:
+                _require(_text(row[key]), f'invalid selection {key}')
         _require(not _delegated(row["model"]) and not _delegated(row["package"]),
                  "a delegated choice cannot identify a component or package")
         _references(row, sources)
@@ -390,18 +393,22 @@ def design_summary(contract):
     headings = {'power': '供电', 'load': '负载', 'interfaces': '接口', 'assembly': '装配'}
     lines += [f"- {headings[domain]}。{design['applicability'][domain]['decision']}" for domain in DOMAINS]
     lines += ['', '## 核心与外围选型', '']
-    lines += [f"- {s['role']} {s['model']} / {s['package']}" for s in design['selections']]
+    for selection in design['selections']:
+        binding = [selection[k] for k in ('footprint_name', 'footprint_uuid', 'supplier_footprint') if selection.get(k)]
+        detail = "，库封装 " + " / ".join(binding) if binding else ""
+        lines.append(f"- {selection['role']} {selection['model']} / {selection['package']}{detail}")
     assembly = design['assembly']
     lines += ['', '## 装配', '', f"{assembly['method']}，常用无源封装 {assembly['passive_package']}。", '']
     lines += [f"- {parts[row['component_id']]['ref']} 采用 {row['package']}。{row['reason']}"
               for row in assembly.get('package_exceptions', [])]
     lines += ['', '## 完整 BOM', '', '| 类别 | 料号 | 型号 | 封装 | 每套 | 实购 | 余料 | 单价 | 报价日期 |',
               '| --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- |']
-    for row, item in zip(design['bom'], cost['items']):
-        quote = row.get('quote')
+    for item in cost['items']:
+        row = design['bom'][item['source_rows'][0]]
+        quote = None if item.get('review') else row.get('quote')
         price = f"{quote['unit_price']} {quote['currency']}" if quote else '待报价'
         cells = ['外设' if row.get('external') else '板料', row.get('lcsc', '—'), row['model'], row['package'],
-                 row['quantity'], item['purchase_quantity'], item['surplus'], price, item.get('queried_at')]
+                 item['quantity'], item['purchase_quantity'], item['surplus'], price, item.get('queried_at')]
         lines.append('| ' + ' | '.join(str(cell).replace('|', r'\|').replace('\n', ' ') if cell is not None else '待核'
                                       for cell in cells) + ' |')
 

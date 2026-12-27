@@ -27,6 +27,31 @@ class TimingTests(unittest.TestCase):
         self.assertIs(other["peak"]["ok"], True)
         self.assertEqual(other["peak"]["load_peak_mA"], 240)
 
+    def test_peak_duration_is_independent_of_period_origin(self):
+        # Same physical pulse translated across the reporting boundary.
+        for start in (0, 500, 990, 991, 995, 999.75):
+            pulse = dict(self.a, current_mA=400, starts_ms=[start])
+            result = compute(dict(self.cfg, events=[pulse]))
+            peak = result["peak"]
+            self.assertEqual(peak["window_ms"], [start, start+10])
+            self.assertAlmostEqual(peak["bulk_cap_needed_uF"], 400*10/0.3)
+            self.assertAlmostEqual(result["avg_current_uA"], 4000)
+
+    def test_peak_wrap_does_not_double_count_or_join_across_a_gap(self):
+        pulse = dict(self.a, current_mA=400, starts_ms=[995])
+        full = dict(self.b, current_mA=10, duration_ms=1000, starts_ms=[300])
+        peak = compute(dict(self.cfg, events=[full]))["peak"]
+        self.assertEqual(peak["window_ms"], [0, 1000])
+        other = compute(dict(self.cfg, events=[pulse, full]))["peak"]
+        self.assertEqual(other["window_ms"], [995, 1005])
+        self.assertEqual(other["load_peak_mA"], 410)
+        pulse.update(starts_ms=[1, 990])
+        gap = compute(dict(self.cfg, events=[pulse]))["peak"]
+        self.assertEqual(gap["window_ms"], [1, 11])
+        pair = compute(dict(self.cfg, events=[dict(self.a, starts_ms=[995]), dict(self.b, starts_ms=[998])]))
+        self.assertEqual(pair["peak"]["window_ms"], [998, 1005])
+        self.assertAlmostEqual(pair["peak"]["bulk_cap_needed_uF"], 400*7/0.3)
+
     def test_wrap_and_repeat(self):
         self.a["starts_ms"] = [500, 995]
         self.b["starts_ms"] = [1]
