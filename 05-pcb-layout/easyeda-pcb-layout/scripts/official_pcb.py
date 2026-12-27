@@ -8,7 +8,7 @@ from zipfile import BadZipFile
 
 from official_board import board_editor, bound_snapshot, content_fingerprint, same_snapshot
 from official_support import make_available
-from desktop_online import require
+from desktop_online import read_json, require
 
 
 def write_new(path, value):
@@ -78,7 +78,7 @@ def local_dfm(board, policy_path, executable=None, evidence=None, *, offline=Fal
     from local_dfm import evaluate
 
     raw = policy_path.read_bytes() if policy_path else None
-    policy = json.loads(raw) if raw is not None else None
+    policy = read_json(raw) if raw is not None else None
     if offline:
         before = board
         report = evaluate(board, policy)
@@ -139,7 +139,7 @@ def main():
         if args.action == "snapshot":
             take_snapshot(args)
         else:
-            board = json.loads(args.board.read_bytes())
+            board = read_json(args.board.read_bytes())
             if args.action == "export":
                 result = export(board, args.kind, args.out, args.lceda, args.evidence)
                 write_new(args.out.with_name(args.out.name + ".json"), result)

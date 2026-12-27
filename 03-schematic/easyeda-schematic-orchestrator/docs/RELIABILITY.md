@@ -40,7 +40,7 @@ stage 首先保存原始空白快照到 `compatibility/before.json`，将明确�
 
 测量和覆盖报告独立保存到 native-text-measurements.json / native-text-coverage.json，纳入
 manifest，并由 prepare 核验和复制；不把额外审计字段塞进上游严格布局 schema。
-安装依赖为 schematic-verified-layout + 本地 Chromium/Edge/Chrome；可用 ESO_LAYOUT_SKILL
+安装依赖为 schematic-verified-layout + 独立 Chromium 或 Chrome；可用 ESO_LAYOUT_SKILL
 指定技能目录。缺依赖明确失败，不控制用户浏览器或 EDA 屏幕。复杂 CSS 可见性、变换引脚锚点
 等未支持输入保持拒绝；字体与 EDA 一致性、path/use/图片文字、stroke/filter 效果仍需独立审阅。
 

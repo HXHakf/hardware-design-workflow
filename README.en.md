@@ -23,7 +23,7 @@ This brief summarizes **EPD7.3 revision 19**, a board designed with this workflo
 2. **Run a check.** Run `python3 tools/check_pcb_entry.py` from the repository root with Python 3.10+. A `PASS` means the tools matched 14 pins on a synthetic fixture and rejected missing or changed netlists. [Try the interactive placement demo](#try-the-pcb-preview-offline).
 3. **Start your own board.** [Install the skills](#installation), open the checkout in an assistant supporting Agent Skills and adapt the brief to your product, power source and deliverables. [Entry points](AGENTS.md)
 
-**Choose where to stop in the brief.** Try “Keep the MCU, pick the supporting components and stop at fabrication preflight. Do not order boards.” The assistant researches the parts and flags decisions that affect your constraints. For a full board, the reviewed schematic and matching netlist carry over to PCB work. Ask for a proposal only to stop before drawing. [Part selection and local write scope](03-schematic/easyeda-schematic-orchestrator/references/design-contract.md) · [Routing batches](05-pcb-layout/easyeda-pcb-layout/README.en.md#plan-routing-offline)
+**Choose where to stop in the brief.** Try “Keep the MCU, pick the supporting components and stop at fabrication preflight. Do not order boards.” The assistant researches the parts and flags decisions that affect your constraints. For a full board, review the exported BOM and netlist after reopening the schematic. Confirm the [batch cost for this revision](03-schematic/easyeda-schematic-orchestrator/references/design-contract.md#同版成本复核) before starting PCB work. Board parts, external accessories and batch fees are listed separately. Ask for a proposal only to stop before drawing. [Part selection and local write scope](03-schematic/easyeda-schematic-orchestrator/references/design-contract.md) · [Routing batches](05-pcb-layout/easyeda-pcb-layout/README.en.md#plan-routing-offline)
 
 ## From brief to board
 
@@ -259,7 +259,7 @@ The writeback plan binds the candidate to the source board and any supplied netl
 
 ### Review a board revision
 
-Use the [offline PCB review guide](05-pcb-layout/easyeda-pcb-layout/references/pcb-quality.md) to check trace-width changes against a per-net plan and screen copper under inductors. With a native snapshot you can also compare package clearances, the outline and visible markings. Keep the input hashes and unresolved checks alongside each revision. Run native DRC, inspect fabrication outputs and verify physical fit separately.
+Use the [offline PCB review guide](05-pcb-layout/easyeda-pcb-layout/references/pcb-quality.md) to check trace-width changes against a per-net plan and screen copper under inductors. With a native snapshot, the checker rebuilds routing data and compares the source, layer stack and footprints. Mismatched versions fail even with a perfect routing score. Outline and marking checks are available separately. Keep the input hashes and unresolved checks alongside each revision. Run native DRC, inspect fabrication outputs and verify physical fit separately.
 
 ## Prototype handoff
 

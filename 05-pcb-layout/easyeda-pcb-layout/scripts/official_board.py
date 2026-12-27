@@ -2,20 +2,41 @@
 
 from contextlib import contextmanager
 from pathlib import Path
+import re
 
 from board_model import fingerprint
 from desktop_online import require
 from official_support import make_available
 
 
+def capture_issues(board):
+    """Validate the source before deriving a pack, even when both inputs omit the same ID."""
+    capture = board.get("capture") if isinstance(board, dict) else None
+    if not isinstance(capture, dict):
+        return ["capture"]
+    errors = []
+    for key, expected in (("backend", "lceda-pro"), ("documentType", "pcb")):
+        if capture.get(key) != expected:
+            errors.append(key)
+    if capture.get("identityVerified") is not True:
+        errors.append("identityVerified")
+    for key in ("projectUuid", "documentUuid", "sessionId", "windowId"):
+        value = capture.get(key)
+        if not isinstance(value, str) or not value or value != value.strip() or not value.isprintable():
+            errors.append(key)
+    if "windowId" not in errors and capture.get("windowId") != capture.get("sessionId"):
+        errors.append("windowId")
+    body = capture.get("sourceBodySha256")
+    if not isinstance(body, str) or not re.fullmatch(r"[a-fA-F0-9]{64}", body):
+        errors.append("sourceBodySha256")
+    return ["capture." + key for key in errors]
+
+
 def official_capture(board):
-    capture = board.get("capture", {})
-    require(capture.get("backend") == "lceda-pro" and capture.get("identityVerified") is True
-            and capture.get("documentType") == "pcb" and capture.get("sessionId"),
-            "需要来自 LCEDA-Pro 的 PCB 快照；历史快照只用于离线核对")
-    require(capture.get("sourceBodySha256") and capture.get("sessionId") == capture.get("windowId"),
-            "缺少可信的官方 PCB 快照绑定")
-    return capture
+    issues = capture_issues(board)
+    require("capture.backend" not in issues, "需要来自 LCEDA-Pro 的 PCB 快照。历史快照只用于离线核对。")
+    require(not issues, "缺少可信的官方 PCB 快照绑定 " + ", ".join(issues))
+    return board["capture"]
 
 
 def same_context(source, fresh):

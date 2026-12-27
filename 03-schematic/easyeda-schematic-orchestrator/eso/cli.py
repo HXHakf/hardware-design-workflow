@@ -103,6 +103,9 @@ def main(argv=None):
     evidence = sub.add_parser('design-evidence-check', help='recheck source files, independent electrical review and optional plan')
     evidence.add_argument('contract'); evidence.add_argument('--plan')
     evidence.add_argument('--search-path', action='append', default=[])
+    evidence.add_argument('--bom', help='exported BOM for the current schematic revision')
+    evidence.add_argument('--netlist', help='matching exported .enet for the cost comparison')
+    evidence.add_argument('--previous-cost-basis', help='detect a change to the previously reviewed cost basis')
     assess = sub.add_parser("assess", help="dynamic questions/defaults and electrical conflicts")
     assess.add_argument("requirements"); assess.add_argument("--out")
     assess.add_argument("--for-execution", action="store_true", help="also require the authorized project name")
@@ -234,6 +237,9 @@ def main(argv=None):
             from .design_review import validate_design_evidence
             checked = validate_design_evidence(load(args.contract), load(args.plan) if args.plan else None, search_paths=args.search_path)
             output = {'valid': True, 'review_mode': checked['review_mode'], 'cost': checked.get('cost')}
+            if any(v is not None for v in (args.bom, args.netlist, args.previous_cost_basis)):
+                from .bom_cost import cost_basis
+                output['cost_basis'] = cost_basis(checked, args.bom, args.netlist, args.previous_cost_basis)
         elif args.command == "assess":
             output = evaluate(load(args.requirements), require_target=args.for_execution)
             output["next_action"] = assessment_action(output)

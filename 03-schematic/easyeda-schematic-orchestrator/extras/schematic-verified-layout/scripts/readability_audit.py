@@ -294,6 +294,11 @@ def module_structure(target, scene, owner, pins, segments, phys, grid, gutter_gr
     minimum, tight = None, []
     for i, left in enumerate(ids):
         for right in ids[:i]:
+            # Coordinates are sheet-local. Compare a pair across the same sheet, or conservatively if unknown.
+            lp = by_module[left].get('page')
+            rp = by_module[right].get('page')
+            if lp and rp and lp != rp:
+                continue
             gap = rect_gap(ca.box(by_module[left]['bbox']), ca.box(by_module[right]['bbox']))
             if gap <= EPS:
                 add(findings, 'module-overlap', 'hard', [f'{left}|{right}'])

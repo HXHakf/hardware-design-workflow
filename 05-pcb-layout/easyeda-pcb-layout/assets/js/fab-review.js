@@ -16,7 +16,7 @@
     ['板框', 'gko', 'gko', true], ['钻孔 / 槽孔', 'drl', 'drl', true],
   ];
   const choices = new Map();
-  let bottom = false, zoom = 1, cx = centreX, cy = centreY;
+  let bottom = false, mirrorBottom = true, zoom = 1, cx = centreX, cy = centreY;
   let selected = null, selectedSilk = null, drag = null;
   const silk = summary.silkGraphics;
   const silkState = {overlap:'笔画与图形重叠', review:'边界相遇，需复核', unverified:'未核实', screened:'未见重叠'};
@@ -70,6 +70,7 @@
     el('top').setAttribute('aria-pressed', String(!bottom));
     el('bottom').setAttribute('aria-pressed', String(bottom));
     el('mirror').disabled = !bottom;
+    el('mirror').checked = bottom && mirrorBottom;
     el('orientation').textContent = (bottom ? '底面' : '顶面') +
       (mirror() ? ' · 从底面观察（镜像）' : ' · 从顶面观察');
     for (const ext of Object.keys(data.counts)) el('layer-' + ext).setAttribute('display', 'none');
@@ -77,12 +78,15 @@
     for (const [name, topExt, bottomExt, defaultOn] of kinds) {
       const ext = bottom ? bottomExt : topExt;
       const group = el('layer-' + ext);
-      const count = data.counts[ext];
+      const drills = gerber.drills;
+      // An Excellon slot may contain multiple strokes. Report holes, not drawing commands.
+      const count = ext === 'drl' && drills && [drills.round, drills.slots].every(n => Number.isInteger(n) && n >= 0)
+        ? drills.round + drills.slots : data.counts[ext];
       const label = document.createElement('label');
       label.className = 'layer';
       const box = document.createElement('input');
       box.type = 'checkbox'; box.dataset.layer = ext;
-      box.disabled = !count; box.checked = !!count && (choices.get(ext) ?? defaultOn);
+      box.disabled = !group || !count; box.checked = !box.disabled && (choices.get(ext) ?? defaultOn);
       const swatch = document.createElement('span');
       swatch.className = 'swatch';
       swatch.style.background = group?.getAttribute('fill') || '#ddd';
@@ -114,13 +118,21 @@
   stats.push('原生 DRC ' + summary.drc.total + ' 项');
   stats.push('丝印文字与图形' + ({overlap:'有重叠',review:'待复核',incomplete:'缺测',screened:'未见重叠'}[silk.status]));
   el('checks').textContent = stats.join(' · ');
-  el('verdict').textContent = summary.status === 'blocked' ? '打样受阻' : '本次检查通过';
-  el('verdict').classList.toggle('blocked', summary.status === 'blocked');
+  const passed = summary.status === 'checks-passed';
+  el('verdict').textContent = passed ? '本次检查通过' : (summary.status === 'blocked' ? '打样受阻' : '待复核');
+  el('verdict').classList.toggle('blocked', !passed);
   el('project').textContent = data.project;
-  const revision = summary.localBoardContentSha256 ?? summary.semanticSha256;
+  const revision = summary.editorSourceBodySha256 || summary.localBoardContentSha256 || summary.semanticSha256;
   el('revision').textContent = 'PCB 版次 ' + (revision ? revision.slice(0, 12) : '未提供');
   el('revision').title = revision || '';
-  el('client').textContent = '嘉立创 EDA 专业版 ' + summary.desktopVersion + ' · 全在线采集';
+  const kind = summary.editorSourceBodySha256 ? '原生正文'
+    : summary.localBoardContentSha256 ? '本地板内容' : summary.semanticSha256 ? '历史语义' : '';
+  el('revision').dataset.kind = kind;
+  el('revision').setAttribute('aria-label', kind ? kind + '摘要 ' + revision : '未提供版次摘要');
+  const workMode = new Map([['online', '全在线'], ['half_offline', '半离线'], ['offline', '离线']])
+    .get(typeof summary.workMode === 'string' ? summary.workMode.toLowerCase() : '');
+  el('client').textContent = '嘉立创 EDA 专业版 ' + summary.desktopVersion + ' · ' +
+    (workMode ? workMode + '采集' : '采集模式未记录');
   el('empty-art').hidden = !!data.bounds;
   el('substrate').setAttribute('points', data.outline.map(p => p.join(',')).join(' '));
   el('size').textContent = gerber.outline
@@ -216,7 +228,10 @@
   }
   el('top').onclick = () => setSide(false);
   el('bottom').onclick = () => setSide(true);
-  el('mirror').onchange = drawLayers;
+  el('mirror').onchange = () => {
+    if (bottom) mirrorBottom = el('mirror').checked;
+    drawLayers();
+  };
   el('fit').onclick = fit;
   function changeZoom(factor, anchor) {
     const next = Math.max(0.5, Math.min(64, zoom * factor));

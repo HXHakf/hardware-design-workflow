@@ -85,3 +85,19 @@ eso --mode "$MODE" --project-path "$PROJECT_FILE" contract "$RUN/requirements.js
 坐标、模块标题与 drawing_groups 变化保留电气确认。型号、物理脚、net/NC、功能归属、外围附件或主路径变化要求重新审阅。
 
 新策略同时使用知识库时，固定清单自动包含全部知识库器件及组合控制器的手册。历史核验按 evidence_root 中的内容摘要读取固定副本，材料记录及撤回状态继续核验。契约生成和确认前，审阅意图须与有界知识库或组合计划的电气拓扑一致。
+
+## 同版成本复核
+
+选型阶段按方案估价。转板前，保存并重开原理图，从全部图页导出当前 BOM 和 `.enet`。逐项核对位号、完整型号、封装、用量和不贴件。板上物料按订货号合并同款，外接成品和线束单列，随套装附送的附件只计一次。记录批量、币种、询价时间、报价来源、预算范围及未核项。
+
+`quote.minimum_order_quantity` 和 `quote.order_multiple` 分别表示起订量和购买倍数，省略时均为 1。实际购买量先满足净用量和起订量，再向上取整到购买倍数。`purchase_quantity` 必须与计算结果一致，`tier_quantity` 不能高于实购量。比如 10 套各用 1 件，起订 11 件，5 件一包，需买 15 件，余 5 件。单价 0.10 元时每套净耗 0.10 元，实购分摊 0.15 元。
+
+`batch_fees` 可列裸板、贴片、校准、测试和运费等整批金额。每个 `category` 只列一次，已知项填写 `amount`、`currency`、`queried_at` 和 `source_id`，待询价项填写 `amount: null`。金额以整批为单位，`binding_budget` 也按整批核对。比较多个设计时，套数、币种和费用类别必须一致。仅列物料时，结果只代表物料范围。
+
+```sh
+eso design-evidence-check contract.json --plan plan.json --bom bom.tsv --netlist design.enet
+```
+
+结果里，`subtotals` 分列板料、外设和其他费用，`items` 列实购与余量，`known_net_per_unit` 为每套净用料，`known_allocated_per_unit` 含实购余量和已列费用，`known_subtotal` 为已知整批金额。不同币种分开列。`complete` 只表示所列条目均有报价。检查 `missing_quotes`，缺价不能按零元计。约束预算或完整成本比较要求所列报价齐全。
+
+`cost_basis.sha256` 绑定导出文件、批量、BOM 报价、费用和预算。可传 `--previous-cost-basis` 加上原摘要检测变化。工具只比对文件与核价输入，器件是否与图纸一致仍需逐行核对，用户是否同意须查原任务。原理图保存重开后提交本版成本，等用户明确确认再转板、试排、布局和布线。记录确认出处、范围和金额。只是文件格式或图面变化时，核对内容及成本未变即可沿用原确认。换料或批量、价格、工艺变化影响费用时先重报差额。成本确认不授权采购、投板或生产。

@@ -23,7 +23,7 @@
 2. **跑一次检查**　在仓库根目录执行 `python3 tools/check_pcb_entry.py`（Python 3.10+）。看到 `PASS` 表示工具能核对合成样板的 14 个脚号，并拦截缺失或变更的网表。[生成可拖动的布局预览](#离线体验)
 3. **做自己的板**　[安装所需技能](#安装与使用)，在支持 Agent Skills 的助手里打开仓库，发出上面的需求，换成你的产品、供电条件和交付目标。[整板与局部任务入口](AGENTS.md)
 
-**一句话可以指定做到哪一步。** 比如“主控沿用原方案，辅助件你选，做到打样前预检，先别下单”。助手会查证辅助件，把需要你决定的取舍集中列出。独立审图通过后，整板任务带着同版网表接着做 PCB。只想看方案时，写明“先给方案”即可。[选型与本地页授权](03-schematic/easyeda-schematic-orchestrator/references/design-contract.md) · [布线分批](05-pcb-layout/easyeda-pcb-layout/references/19-design-gate.md)
+**一句话可以指定做到哪一步。** 比如“主控沿用原方案，辅助件你选，做到打样前预检，先别下单”。助手会查证辅助件，把需要你决定的取舍集中列出。整板任务在独立审图后按同版 BOM 和网表列出板料、外设及批量费用，等你[确认本版成本](03-schematic/easyeda-schematic-orchestrator/references/design-contract.md#同版成本复核)后再转 PCB。只想看方案时，写明“先给方案”即可。[选型与本地页授权](03-schematic/easyeda-schematic-orchestrator/references/design-contract.md) · [布线分批](05-pcb-layout/easyeda-pcb-layout/references/19-design-gate.md)
 
 ## 从需求到双层板
 
@@ -259,7 +259,7 @@ python3 "$pcb/scripts/design_gate.py" batches "$pcb/examples/synthetic-routing-b
 
 ### 复核同一版 PCB
 
-[离线检查指南](05-pcb-layout/easyeda-pcb-layout/references/pcb-quality.md) 用一份网络分类表和逐网线宽计划检查中途换宽、焊盘引出和电感下方走线。附上原生快照还能核对同面器件间隙、板框和丝印。报告分别列出发现、缺测项和输入摘要，方便改版后对照。原生 DRC、光绘和装配实测仍需分别确认。
+[离线检查指南](05-pcb-layout/easyeda-pcb-layout/references/pcb-quality.md) 用一份网络分类表和逐网线宽计划检查中途换宽、焊盘引出和电感下方走线。附上原生快照后，工具会重建实际走线，核对来源、层序、封装和同面间隙。板框和丝印可单独检查。即使评分满分，混用不同版本的输入也会被拦截。报告分别列出发现、缺测项和输入摘要，方便改版后对照。原生 DRC、光绘和装配实测仍需分别确认。
 
 ## 打样交付
 

@@ -8,6 +8,8 @@ import json
 import math
 from pathlib import Path
 
+from desktop_online import read_json
+
 import route_lint as rl
 
 
@@ -157,10 +159,10 @@ def main():
     a.add_argument("--escape", type=float, default=1)
     args = a.parse_args()
     data = args.pack.read_bytes()
-    plan = json.loads(args.plan.read_bytes()) if args.plan else None
+    plan = read_json(args.plan.read_bytes()) if args.plan else None
     if args.plan and plan is None:
         raise ValueError("线宽计划不可为空")
-    report = audit(json.loads(data), args.escape, plan)
+    report = audit(read_json(data), args.escape, plan)
     report["input_sha256"] = hashlib.sha256(data).hexdigest()
     with args.out.open("x", encoding="utf-8") as out:
         out.write(json.dumps(report, ensure_ascii=False, indent=2) + "\n")

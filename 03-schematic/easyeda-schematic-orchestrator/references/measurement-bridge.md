@@ -1,7 +1,11 @@
 # 测量与上游绘图衔接（0.2）
 
 完整 Skill 安装包含 [配套布局指南](../extras/schematic-verified-layout/SKILL.md) 和附加审计工具。
-文字测量使用 `eso.svg_text` 及本地 Chromium/Edge/Chrome。`ESO_LAYOUT_SKILL` 可覆盖兼容入口位置。
+文字测量使用 `eso.svg_text` 及独立 Chromium 或 Chrome。`ESO_LAYOUT_SKILL` 可覆盖兼容入口位置。
+
+macOS 默认优先已完整安装、与架构匹配的 Playwright Chromium 无头渲染器，随后查找 Chromium 或 Chrome。可用 `ESO_BROWSER` 或渲染命令的 `--browser` 显式指定可执行文件。每次使用独立临时用户目录，不复用日常浏览器会话。隔离的 macOS 主目录中不启动 Edge。找不到渲染器时报告缺测，不用估算字宽代替。
+
+按原生默认图页测量纸张、可用内框和图签。`official_eda.sheet_layout.paper(sheet)` 从纸张图元读取默认值，`fit(default, canvas, frames, usable, title)` 按原坐标核对同一页的分区框、内框与图签。矩形使用 `[minX,minY,maxX,maxY]`。不同页的分区框分别检查，缺页号时保守核对。跨页连接仍以整份原生网表核对。
 
 此层只转换数据、核对来源并调用上游，不实现布局求解或基础绘图。
 

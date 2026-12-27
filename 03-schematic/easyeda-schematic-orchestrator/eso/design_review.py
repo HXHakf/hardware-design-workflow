@@ -1,11 +1,10 @@
 """Source-backed generic design review. The host supplies reasoning and independent calls."""
 from copy import deepcopy
-from datetime import datetime
-from decimal import Decimal
 from pathlib import Path
 import os
 import re
 import tempfile
+from .bom_cost import batch_cost
 from .core import Refused, digest, file_digest, load
 
 DOMAINS = ('power', 'load', 'interfaces', 'assembly')
@@ -90,50 +89,32 @@ def bom_status(design, sources):
     builds = design.get('build_quantity')
     _require(type(builds) is int and builds > 0, 'positive build_quantity required')
     components = {c['id']: c for c in design['electrical_intent']['components']}
-    covered, totals, missing = set(), {}, []
+    # Direct comparisons also use this function, without the full design-review pass.
+    selected = {}
+    for selection in _rows(design.get('selections'), 'selections', nonempty=False):
+        own = selection.get('component_ids')
+        _require(isinstance(own, list) and own, 'selection component_ids required')
+        for cid in own:
+            _require(_text(cid) and cid in components and cid not in selected,
+                     'duplicate or unknown BOM selection')
+            selected[cid] = selection
+    _require(set(selected) == set(components), 'missing BOM selection')
+    covered = set()
     for row in _rows(design.get('bom'), 'bom'):
         ids = row.get('component_ids')
         _require(isinstance(ids, list) and len(ids) == len(set(ids)), 'BOM component_ids required')
-        _require(ids or row.get('external') is True, 'BOM external part must be explicit')
+        _require(row.get('external', False) is (not ids), 'external BOM rows require empty component_ids only')
         _require(not covered.intersection(ids) and set(ids) <= set(components), 'BOM duplicate/unknown component')
         _require(_text(row.get('model')) and _text(row.get('package')), 'BOM model/package required')
         quantity = row.get('quantity')
         _require(type(quantity) is int and quantity > 0 and (not ids or quantity == len(ids)), 'BOM quantity differs from inventory')
         _references(row, sources)
         for cid in ids:
-            selection = next(s for s in design['selections'] if cid in s['component_ids'])
-            _require((row['model'], row['package']) == (selection['model'], selection['package']), 'BOM selection model/package mismatch')
+            selection = selected[cid]
+            _require((row['model'], row['package']) == (selection.get('model'), selection.get('package')), 'BOM selection model/package mismatch')
         covered.update(ids)
-        quote = row.get('quote')
-        if quote is None:
-            missing.append(row['model'] + ' / ' + row['package'])
-            continue
-        _require(isinstance(quote, dict), 'quote must be object or null')
-        _require(type(quote.get('purchase_quantity')) is int and quote['purchase_quantity'] == quantity * builds, 'quote purchase quantity differs between candidates/build')
-        tier = quote.get('tier_quantity')
-        _require(type(tier) is int and 0 < tier <= quantity * builds, 'invalid quote pricing tier')
-        price = quote.get('unit_price')
-        _require(type(price) in (int, float) and price >= 0, 'invalid unit price')
-        _require(_text(quote.get('currency')) and quote.get('source_id') in sources, 'quote currency/source required')
-        _require(_text(quote.get('queried_at')), 'quote queried_at must be ISO timestamp')
-        try:
-            datetime.fromisoformat(quote['queried_at'].replace('Z', '+00:00'))
-        except (KeyError, TypeError, ValueError):
-            raise Refused('design review: quote queried_at must be ISO timestamp')
-        currency = quote['currency']
-        totals[currency] = totals.get(currency, Decimal(0)) + Decimal(str(price)) * quantity * builds
     _require(covered == set(components), 'BOM missing necessary peripheral/component')
-    budget = design.get('binding_budget')
-    _require(type(design.get('complete_cost_comparison', False)) is bool, 'complete_cost_comparison must be boolean')
-    if 'binding_budget' in design or design.get('complete_cost_comparison'):
-        _require(not missing, 'binding budget/cost comparison has unknown quotes')
-    if 'binding_budget' in design:
-        _require(isinstance(budget, dict) and type(budget.get('amount')) in (int, float)
-                 and budget['amount'] >= 0 and _text(budget.get('currency')), 'invalid binding budget')
-        _require(set(totals) == {budget['currency']} and totals[budget['currency']] <= Decimal(str(budget['amount'])), 'budget exceeded or incompatible currency')
-    return {'complete': not missing, 'missing_quotes': missing,
-            'known_subtotal': {k: float(v) for k, v in totals.items()}, 'build_quantity': builds}
-
+    return batch_cost(design, sources)
 
 
 def passive_inventory(intent):
@@ -321,7 +302,7 @@ def assess_design_review(requirements):
     if not policy.get('design'):
         for domain in DOMAINS:
             research.append({'field': domain, 'action': '分析适用性，复用已有答案，查证器件资料及应用电路'})
-        selections.append({'role': 'functional-components', 'action': '按用途提出完整选型、外围及外接件 BOM'})
+        selections.append({'role': 'functional-components', 'action': '按安装方式分列板料和外设。板上芯片与物料优先查立创商城国内站，外接成品默认查淘宝。使用 Ego Lite 时先运行 ego-browser skill。按指定渠道和同批量核价。原理图用默认图幅，放不下才加页。确认同版成本后再转板。'})
         return {'questions': questions[:3], 'research_tasks': research, 'selection_tasks': selections,
                 'defaults': [], 'ready': False}
     try:
@@ -414,17 +395,32 @@ def design_summary(contract):
     lines += ['', '## 装配', '', f"{assembly['method']}，常用无源封装 {assembly['passive_package']}。", '']
     lines += [f"- {parts[row['component_id']]['ref']} 采用 {row['package']}。{row['reason']}"
               for row in assembly.get('package_exceptions', [])]
-    lines += ['', '## 完整 BOM', '', '| 料号 | 型号 | 封装 | 每套数量 | 单件报价 |',
-              '| --- | --- | --- | ---: | ---: |']
-    for row in design['bom']:
+    lines += ['', '## 完整 BOM', '', '| 类别 | 料号 | 型号 | 封装 | 每套 | 实购 | 余料 | 单价 | 报价日期 |',
+              '| --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- |']
+    for row, item in zip(design['bom'], cost['items']):
         quote = row.get('quote')
-        price = f"{quote['unit_price']:g} {quote['currency']}" if quote else '待报价'
-        cells = [row.get('lcsc', '外接' if row.get('external') else '—'), row['model'], row['package'], row['quantity'], price]
-        lines.append('| ' + ' | '.join(str(cell).replace('|', r'\|').replace('\n', ' ') for cell in cells) + ' |')
-    subtotal = '、'.join(f'{amount:g} {currency}' for currency, amount in cost['known_subtotal'].items())
-    lines += ['', f"按 {cost['build_quantity']} 套采购，已知物料小计 {subtotal or '待报价'}。"]
+        price = f"{quote['unit_price']} {quote['currency']}" if quote else '待报价'
+        cells = ['外设' if row.get('external') else '板料', row.get('lcsc', '—'), row['model'], row['package'],
+                 row['quantity'], item['purchase_quantity'], item['surplus'], price, item.get('queried_at')]
+        lines.append('| ' + ' | '.join(str(cell).replace('|', r'\|').replace('\n', ' ') if cell is not None else '待核'
+                                      for cell in cells) + ' |')
+
+    def display(amounts):
+        return '、'.join(f'{amount} {currency}' for currency, amount in amounts.items()) or '未列入或待报价'
+
+    lines += ['', f"按 {cost['build_quantity']} 套核算。板料、外设和整批费用分别小计。"]
+    for key, title in [('board', '板料'), ('external', '外设'), ('fees', '整批费用')]:
+        lines.append(f"- {title} {display(cost['subtotals'][key])}")
+    for fee in cost['batch_fees']:
+        if fee.get('amount') is not None:
+            lines.append(f"- {fee['category']} {fee['amount']} {fee['currency']}，询价于 {fee['queried_at']}")
+    for key, title in [('known_net_per_unit', '每套净用料'), ('known_allocated_per_unit', '每套分摊'),
+                       ('known_subtotal', '整批已知小计'), ('budget_remaining', '整批预算余额')]:
+        if key in cost:
+            lines.append(f"- {title} {display(cost[key])}")
     if cost['missing_quotes']:
-        lines.append('待报价物料为' + '、'.join(cost['missing_quotes']) + '。')
+        lines.append('待报价项目为' + '、'.join(cost['missing_quotes']) + '。')
+    lines.append('仅统计已列费用。保存重开后核对全部图页的 BOM 和网表，确认本版成本后再转 PCB。')
     lines += ['', '## 计算与设计依据', '', design['calculations'], '']
     lines += [f"- {row['field']} 采用 {row['value']}。{row['reason']}" for row in design.get('defaults', [])]
     lines += [f"- {s['section']}。[{s['id']}]({s['url']})" for s in design['sources']]
@@ -462,6 +458,8 @@ def compare_bom_costs(designs):
         checked = deepcopy(design)
         checked['complete_cost_comparison'] = True
         costs.append(bom_status(checked, {s['id']: s for s in checked['sources']}))
+    scopes = [{fee['category'] for fee in c['batch_fees']} for c in costs]
+    _require(all(scope == scopes[0] for scope in scopes), 'candidate fee categories differ')
     currencies = [set(c['known_subtotal']) for c in costs]
     _require(all(c == currencies[0] and len(c) == 1 for c in currencies), 'candidate quote currencies differ')
     return costs

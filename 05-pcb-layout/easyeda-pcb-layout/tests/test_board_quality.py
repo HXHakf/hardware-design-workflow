@@ -7,6 +7,8 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "tests"))
+from synthetic_route import routed_board
 import check_board
 from check_assembly import measure
 from check_markings import inspect
@@ -87,15 +89,9 @@ class BoardQuality(unittest.TestCase):
                     self.assertTrue(result["unverified"])
 
     def test_native_export_and_replay(self):
-        import test_local_dfm
         from engineering_inputs import build_inputs
 
-        case = test_local_dfm.LocalEngineeringChecks()
-        case.setUp()
-        board = case.board
-        for item in board["components"]:
-            x = item["x"]
-            item.update(rotation=0, bbox=dict(minX=x - 12, minY=138, maxX=x + 12, maxY=162))
+        board = routed_board()
         pack, _ = build_inputs(board)
         self.assertEqual([p["ref"] for p in pack["parts"]], ["R1", "R2"])
         with TemporaryDirectory() as d:
@@ -123,8 +119,35 @@ class BoardQuality(unittest.TestCase):
             self.assertEqual(status, 0)
             self.assertEqual(r["sourceStatus"], "matched")
             self.assertEqual(r["assemblyStatus"], "screen_clear")
+            self.assertEqual(r["sourceDifferences"], [])
+            self.assertFalse(r["partsReconstructed"])
             old = {k: v for k, v in pack.items() if k != "parts"}
-            self.assertEqual(run("legacy", old)[1]["sourceStatus"], "matched")
+            legacy = run("legacy", old)[1]
+            self.assertEqual(legacy["sourceStatus"], "matched")
+            self.assertTrue(legacy["partsReconstructed"])
+            for index, (key, value) in enumerate((("version", True), ("version", 2), ("version", None),
+                               ("layers", list(reversed(pack["layers"]))),
+                               ("limitations", ["unsupported"]), ("parts", []))):
+                with self.subTest(field=key, value=value):
+                    status, r = run(f"bad-{index}", {**pack, key: value})
+                    self.assertNotEqual(status, 0)
+                    self.assertEqual(r["sourceStatus"], "mismatch")
+                    self.assertEqual(r["sourceDifferences"], [key])
+                    self.assertTrue(r["reviewNeeded"])
+            for field in ("documentUuid", "projectUuid", "editorSourceBodySha256", "localBoardContentSha256"):
+                changed = dict(old, source={**old["source"], field: "b"*64})
+                status, r = run("other-"+field, changed)
+                self.assertEqual(status, 1)
+                self.assertIn("source." + field, r["sourceDifferences"])
+                self.assertFalse(r["partsReconstructed"])
+            status, r = run("unverified", {k: v for k, v in pack.items() if k != "source"})
+            self.assertEqual(status, 1)
+            self.assertEqual(r["sourceStatus"], "unverified")
+            details = json.loads((root / "unverified" / "assembly.json").read_bytes())
+            self.assertEqual(details["sourceStatus"], "unverified")
+            self.assertFalse(details["passed"])
+            self.assertEqual(details["packMismatch"], [])
+            self.assertTrue(r["reviewNeeded"])
             with patch.dict(board["outline"], {"points": [[0, 0], [410, 0], [410, 300], [0, 300]]}):
                 status, r = run("other", pack)
                 self.assertNotEqual(status, 0)

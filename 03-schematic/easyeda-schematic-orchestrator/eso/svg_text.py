@@ -71,26 +71,34 @@ def find_browser():
         if not path.is_file() or not os.access(path, os.X_OK):
             raise ValueError("ESO_BROWSER must point to an executable Chromium browser")
         return str(path)
-    candidates = [
-        Path("/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"),
+    candidates = []
+    if sys.platform == "darwin":
+        # Prefer a standalone renderer with an ephemeral profile.
+        cache = Path.home() / "Library/Caches/ms-playwright"
+        arch = "arm64" if os.uname().machine == "arm64" else "x64"
+        pattern = f"chromium_headless_shell-*/chrome-headless-shell-mac-{arch}/chrome-headless-shell"
+        builds = {}
+        for shell in cache.glob(pattern):
+            revision = shell.parents[1].name.removeprefix("chromium_headless_shell-")
+            if (revision.isdecimal() and shell.resolve() == shell
+                    and (shell.parents[1] / "INSTALLATION_COMPLETE").is_file()):
+                builds[int(revision)] = shell
+        candidates.extend(builds[key] for key in sorted(builds, reverse=True))
+    candidates.extend([
+        Path("/Applications/Chromium.app/Contents/MacOS/Chromium"),
         Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
         Path.home() / "Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-        Path(os.environ.get("PROGRAMFILES(X86)", "C:/Program Files (x86)"))
-        / "Microsoft/Edge/Application/msedge.exe",
         Path(os.environ.get("PROGRAMFILES", "C:/Program Files"))
         / "Google/Chrome/Application/chrome.exe",
-    ]
-    for name in ("chromium", "chromium-browser", "google-chrome", "msedge"):
+    ])
+    for name in ("chromium", "chromium-browser", "google-chrome"):
         found = shutil.which(name)
         if found:
             candidates.append(Path(found))
-    # Edge also consults macOS outside Chromium's mock keychain. Never send
-    # an isolated test HOME back to the user's real login keychain.
-    isolated = _isolated_mac_home()
     for candidate in candidates:
-        if isolated and candidate.name.lower() in ("microsoft edge", "msedge", "msedge.exe"):
-            continue
-        if candidate.is_file():
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            if candidate.resolve().name.lower() in ("microsoft edge", "msedge", "msedge.exe", "microsoft-edge"):
+                continue
             return str(candidate)
     raise ValueError(
         "Chromium renderer unavailable; provide --browser, do not estimate glyph widths"
@@ -140,6 +148,10 @@ def measure(svg_path, transform, browser=None):
     raw = Path(svg_path).read_bytes()
     source = prepare_svg(raw.decode("utf-8-sig"))
     browser = browser or find_browser()
+    if _isolated_mac_home() and Path(browser).resolve().name.lower() in (
+        "microsoft edge", "msedge", "msedge.exe", "microsoft-edge"
+    ):
+        raise ValueError("Use a standalone Chromium renderer with an isolated macOS home")
     # Static local rendering only. Separate profile; no access to user's browser session.
     with tempfile.TemporaryDirectory(
         prefix="schematic-svg-", ignore_cleanup_errors=True
@@ -164,7 +176,8 @@ def measure(svg_path, transform, browser=None):
                 "--no-first-run",
                 "--no-default-browser-check",
                 "--disable-background-networking",
-                *(["--use-mock-keychain", "--disable-sync"] if _isolated_mac_home() else []),
+                "--disable-sync",
+                *(["--use-mock-keychain"] if sys.platform == "darwin" else []),
                 "--dump-dom",
                 "--virtual-time-budget=2500",
                 "--user-data-dir=" + str(work / "profile"),
