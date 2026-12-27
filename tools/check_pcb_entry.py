@@ -1,5 +1,6 @@
 """Exercise the actual PCB CLI entry points with a synthetic board. No EDA session."""
 import argparse
+from copy import deepcopy
 import hashlib
 import json
 from pathlib import Path
@@ -10,7 +11,67 @@ import tempfile
 PCB = Path(__file__).resolve().parents[1] / "05-pcb-layout/easyeda-pcb-layout"
 
 
-def check(skill, folder):
+def check_quality(scripts, quality, folder):
+    """Use the target's actual offline exporter and checker, including symlinked installs."""
+    sys.path.insert(0, str(PCB / "tests"))
+    from synthetic_route import routed_board
+
+    def save(name, data):
+        path = folder / name
+        path.write_text(json.dumps(data, allow_nan=False), encoding="utf-8")
+        return path
+
+    def run(tool, *args, expected=0):
+        result = subprocess.run([sys.executable, "-B", tool, *args], cwd=folder, timeout=30,
+                                capture_output=True, text=True)
+        if result.returncode != expected:
+            raise ValueError(f"{tool.name} returned {result.returncode}, expected {expected}. "
+                             f"{result.stderr[-400:] or result.stdout[-400:]}")
+
+    board = routed_board()
+    native = save("native.json", board)
+    classes = save("classes.json", {"nets": {"SDA": {"class": "SIG"}}})
+    plan = save("widths.json", {"SDA": [0.254]})
+    path = folder / "export.json"
+    run(scripts / "official_pcb.py", "local-dfm", "--offline", "--board", native,
+        "--routing-pack-out", path, "--out", folder / "dfm.json")
+    pack = json.loads(path.read_bytes())
+    if len(pack.get("parts", [])) != 2:
+        raise ValueError("The installed routing export needs both measured footprints")
+
+    def verify(case, snapshot, data, mismatch=None):
+        source = save("input.json", snapshot)
+        copper = save("routing.json", data)
+        out = folder / case
+        run(quality / "check_board.py", copper, classes, plan, out, "--native-board", source,
+            expected=int(bool(mismatch)))
+        result = json.loads((out / "summary.json").read_bytes())
+        if (result["sourceStatus"] != ("mismatch" if mismatch else "matched")
+                or result["reviewNeeded"] is not bool(mismatch)
+                or result["assemblyStatus"] != ("review" if mismatch else "screen_clear")
+                or result["inputs"]["native_board"] != hashlib.sha256(source.read_bytes()).hexdigest()
+                or (mismatch and mismatch not in result["sourceDifferences"])):
+            raise ValueError(f"Unexpected PCB review result for {case}")
+
+    verify("paired", board, pack)
+    verify("old-export", board, {k: v for k, v in pack.items() if k != "parts"})
+    other = deepcopy(board)
+    other["outline"]["points"][1][0] += 10
+    other["outline"]["points"][2][0] += 10
+    verify("changed-outline", other, pack, "source.localBoardContentSha256")
+    other = deepcopy(board)
+    other["capture"]["documentUuid"] += "-other"
+    verify("changed-document", other, pack, "source.documentUuid")
+    changed = deepcopy(pack)
+    changed["nets"][0]["segs"][0][3] -= 0.254
+    verify("changed-route", board, changed, "nets")
+    changed = deepcopy(pack)
+    changed["parts"][0]["x"] += 1
+    verify("changed-part", board, changed, "parts")
+    print("PASS: offline PCB export, matching and legacy replay. Wrong outline, document, route and placement blocked.")
+
+
+def check(skill, folder, quality=None):
     scripts = skill / "scripts"
     board = PCB / "examples/synthetic-board.json"
     net = PCB / "examples/synthetic.enet"
@@ -52,13 +113,16 @@ def check(skill, folder):
         if error.get("verified") is not False or "--netlist" not in error["error"]:
             raise ValueError(f"Unexpected rejection: {error}")
     print("PASS: 14 pins matched. Missing and changed netlists blocked before writeback.")
+    check_quality(scripts, quality or scripts, folder)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--skill", type=Path, default=PCB, help="Installed easyeda-pcb-layout directory")
+    parser.add_argument("--quality-dir", type=Path, help="Optional separate directory containing check_board.py")
+    args = parser.parse_args()
     try:
         with tempfile.TemporaryDirectory() as directory:
-            check(parser.parse_args().skill.absolute(), Path(directory))
-    except (OSError, ValueError, KeyError) as exc:
+            check(args.skill.absolute(), Path(directory), args.quality_dir.absolute() if args.quality_dir else None)
+    except (OSError, ValueError, KeyError, subprocess.TimeoutExpired) as exc:
         parser.exit(1, f"PCB entry check failed: {exc}\n")

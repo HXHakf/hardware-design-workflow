@@ -77,12 +77,15 @@
     for (const [name, topExt, bottomExt, defaultOn] of kinds) {
       const ext = bottom ? bottomExt : topExt;
       const group = el('layer-' + ext);
-      const count = data.counts[ext];
+      const drills = gerber.drills;
+      // An Excellon slot may contain multiple strokes. Report holes, not drawing commands.
+      const count = ext === 'drl' && drills && [drills.round, drills.slots].every(n => Number.isInteger(n) && n >= 0)
+        ? drills.round + drills.slots : data.counts[ext];
       const label = document.createElement('label');
       label.className = 'layer';
       const box = document.createElement('input');
       box.type = 'checkbox'; box.dataset.layer = ext;
-      box.disabled = !count; box.checked = !!count && (choices.get(ext) ?? defaultOn);
+      box.disabled = !group || !count; box.checked = !box.disabled && (choices.get(ext) ?? defaultOn);
       const swatch = document.createElement('span');
       swatch.className = 'swatch';
       swatch.style.background = group?.getAttribute('fill') || '#ddd';
@@ -114,13 +117,16 @@
   stats.push('原生 DRC ' + summary.drc.total + ' 项');
   stats.push('丝印文字与图形' + ({overlap:'有重叠',review:'待复核',incomplete:'缺测',screened:'未见重叠'}[silk.status]));
   el('checks').textContent = stats.join(' · ');
-  el('verdict').textContent = summary.status === 'blocked' ? '打样受阻' : '本次检查通过';
-  el('verdict').classList.toggle('blocked', summary.status === 'blocked');
+  const passed = summary.status === 'checks-passed';
+  el('verdict').textContent = passed ? '本次检查通过' : (summary.status === 'blocked' ? '打样受阻' : '待复核');
+  el('verdict').classList.toggle('blocked', !passed);
   el('project').textContent = data.project;
-  const revision = summary.localBoardContentSha256 ?? summary.semanticSha256;
+  const revision = summary.editorSourceBodySha256 || summary.localBoardContentSha256 || summary.semanticSha256;
   el('revision').textContent = 'PCB 版次 ' + (revision ? revision.slice(0, 12) : '未提供');
   el('revision').title = revision || '';
-  el('client').textContent = '嘉立创 EDA 专业版 ' + summary.desktopVersion + ' · 全在线采集';
+  const workMode = {online: '全在线', half_offline: '半离线', offline: '离线'}[summary.workMode];
+  el('client').textContent = '嘉立创 EDA 专业版 ' + summary.desktopVersion + ' · ' +
+    (workMode ? workMode + '采集' : '采集模式未记录');
   el('empty-art').hidden = !!data.bounds;
   el('substrate').setAttribute('points', data.outline.map(p => p.join(',')).join(' '));
   el('size').textContent = gerber.outline

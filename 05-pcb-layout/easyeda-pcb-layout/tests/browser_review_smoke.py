@@ -1,4 +1,4 @@
-"""Opt-in offline Playwright checks in a fresh Edge profile. Run from the installed/source PCB Skill."""
+"""Opt-in offline Playwright checks in a fresh Chromium profile. Run from the installed/source PCB Skill."""
 import json
 from pathlib import Path
 from string import Template
@@ -27,9 +27,12 @@ def check_fab_revision(page):
         "silkGraphics": {"status": "incomplete", "sides": {"top": {"rows": [], "reasons": []}, "bottom": {"rows": [], "reasons": []}}},
     }
     model = {"project": "fixture", "bounds": None, "outline": [], "rows": [], "counts": {}}
-    for field in ("localBoardContentSha256", "semanticSha256", None):
+    for field in ("editorSourceBodySha256", "localBoardContentSha256", "semanticSha256", None):
         digest = "a" * 64 if field else ""
         model["summary"] = {**summary, **({field: digest} if field else {})}
+        if field == "editorSourceBodySha256":
+            model["summary"].update(localBoardContentSha256="b"*64, workMode="online",
+                                    gerber={**summary["gerber"], "drills": {"round": 7, "slots": 2}})
         page.set_content(template.substitute(
             data=json.dumps(model), masks="", artwork="", styles="",
             script=(assets / "js/fab-review.js").read_text(encoding="utf-8")))
@@ -37,6 +40,15 @@ def check_fab_revision(page):
         assert page.locator("#revision").inner_text() == "PCB 版次 " + (digest[:12] or "未提供")
         assert page.locator("#verdict").inner_text() == "打样受阻"
         assert page.locator("#empty-art").is_visible()
+        mode = "全在线采集" if field == "editorSourceBodySha256" else "采集模式未记录"
+        assert mode in page.locator("#client").inner_text()
+        if field == "editorSourceBodySha256":
+            assert page.locator("label.layer:has(input[data-layer=drl]) small").inner_text() == "9"
+        page.locator("#bottom").click()
+        assert page.locator("#mirror").is_checked()
+        assert "从底面观察" in page.locator("#orientation").inner_text()
+        page.locator("#mirror").uncheck()
+        assert "从顶面观察" in page.locator("#orientation").inner_text()
 
 
 def run(out):
@@ -57,7 +69,7 @@ def run(out):
     assert original != changed
     (out/"stale.html").write_text(changed, encoding="utf-8")
     with sync_playwright() as p:
-        browser = p.chromium.launch(channel="msedge", headless=True)
+        browser = p.chromium.launch(headless=True)
         page = browser.new_page(offline=True, accept_downloads=True)
         page.set_default_timeout(9000)
         errors = []

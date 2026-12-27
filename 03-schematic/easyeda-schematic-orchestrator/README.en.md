@@ -18,7 +18,7 @@ Open any of the five EasyEDA Pro exports to zoom in. The historical title block 
 | :---: | :---: |
 | [![P4 · Regulators](../../examples/epd73-r19/images/sheet-4.webp)](../../examples/epd73-r19/images/sheet-4.webp) | [![P5 · Power enables](../../examples/epd73-r19/images/sheet-5.webp)](../../examples/epd73-r19/images/sheet-5.webp) |
 
-**PCB handoff** · Save, reopen and read back the design. Keep the drawings, native `.enet`, BOM and footprints from that revision. Confirm the target project, sheet, library and write scope before editing.
+**PCB handoff** · Save, reopen and read back the design. Keep the drawings, native `.enet`, BOM and footprints from that revision. Confirm the target project, sheet, library and write scope before editing. Review the [batch cost for the reopened revision](references/design-contract.md#同版成本复核) and obtain confirmation before PCB transfer.
 
 <details>
 <summary>Offline draft</summary>

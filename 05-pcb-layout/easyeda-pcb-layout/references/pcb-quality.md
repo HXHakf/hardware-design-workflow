@@ -29,3 +29,20 @@ python3 scripts/check_markings.py board.json required.json markings-01.json
 ## 复验
 
 使用 `python3 -m unittest discover -s tests -p 'test_board_quality.py'` 运行合成板例。工程交付前仍需保存重开、回读本版网络与图元，按委托范围核对原生 DRC、制造输出及样机。该报告不授权下单或生产。
+
+## 判断两份数据能否合用
+
+从同一次保存重开后的原生回读生成输入。以下两条命令全程离线。`--offline` 仅读取快照。先检查 `dfm.json` 中的发现和缺测，再看走线、摆位与装配。
+
+```sh
+python3 scripts/official_pcb.py local-dfm --offline --board board.json --routing-pack-out copper-pack.json --out dfm.json
+python3 scripts/check_board.py copper-pack.json constraints.json widths.json review-02 --native-board board.json
+```
+
+- `sourceStatus=matched` 表示原生项目、文档、正文摘要、板内容和完整走线投影匹配。旧版缺封装数据时，只有其余来源、格式、层序、限制与走线均相符才从原生板补全，并标记 `partsReconstructed=true`。
+- `sourceDifferences` 定位具体差异。`source.documentUuid` 指向图板身份，`source.localBoardContentSha256` 涉及板框、器件或其他板内容，`nets` 指向走线和焊盘，`parts` 指向封装位置和外框。`mismatch` 或 `unverified` 不通过同版核对。保留原文件，重新采集配套数据，勿手改摘要。
+- 省略原生快照时只做局部检查，`sourceStatus=not_checked`。几何评分再高也不能替代同版核验。`reviewNeeded` 仍为真时请逐条复核。按原生外框和结构要求另查插拔、线束与装配净距，底层标记在制造审阅页切换到底面确认观察方向。
+
+## 核对保存与重开的正文
+
+在原理图模块的 Python 环境中，对同一工程和 PCB 的两次原生正文执行 `python -m official_eda.pcb_serialization saved.body reopened.body`。输入是去掉文档头的原生记录，保留原始文件和身份信息。只有同一器件内的焊盘网络记录换序、铺铜路径数值尾差不超过 1e-9 原单位等受限差异可进入复核。遇到正文规范化，另开独立会话再读一次，附 `--repeat repeated.body`，要求与首次重开正文完全一致。此命令只比较传入内容，不能核实会话独立性或代替原生复验。

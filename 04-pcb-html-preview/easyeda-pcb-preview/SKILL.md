@@ -5,6 +5,8 @@ description: 从嘉立创 EDA 专业版的 PCB 生成离线 2D／3D 布局预览
 
 # 04 PCB 布局 HTML 预览
 
+原理图转板的任务先核对本版 BOM、网表与用户成本确认。未确认时暂停转板、同步、建板和概念试排。只读核对已有 PCB、从独立 PCB 快照开始的预览按用户原范围执行。
+
 从已有板框、封装和焊盘的 PCB 接手。接收原理图交付的网表、BOM、位号和机械约束，核对目标 PCB 已导入对应版本。用户已有 PCB 或原生快照时，以该板为输入。缺少 PCB 时先说明需准备的板框和封装，准备或导入工程变更按该工程的授权执行。
 
 从原理图交接时，以下 `preview.py` 命令加 `--netlist "$RUN/design.enet"`，保留 `preview/parity.json`。有差异时先看 `schematic_parity.py` 的逐脚结果。仅有 PCB 时可直接试排，标记网表未核对。详见[改版与核对](../../05-pcb-layout/easyeda-pcb-layout/references/revision-checks.md)。

@@ -98,6 +98,10 @@ class DesignReviewTests(unittest.TestCase):
         self.assertLessEqual(len(report['next_questions']), 3)
         self.assertNotIn('circuit_type', {q['field'] for q in report['questions']})
         self.assertTrue(report['research_tasks']); self.assertTrue(report['selection_tasks'])
+        sourcing = next(row['action'] for row in report['selection_tasks'] if row.get('role') == 'functional-components')
+        for rule in ('板上芯片', '立创商城国内站', '外设', 'Ego Lite', '淘宝', 'ego-browser skill',
+                     '默认图幅', '放不下才加页', '确认同版成本后再转板'):
+            self.assertIn(rule, sourcing)
         self.cli('contract', self.root / 'intake.json', '--out', self.root / 'bad.json', success=False)
 
     def test_design_evidence_binds_intent_without_digest_cycle(self):
@@ -152,6 +156,71 @@ class DesignReviewTests(unittest.TestCase):
             changed = deepcopy(d); changed['bom'][0]['quote'][key] = value
             self.publish(r, changed)
             self.assertFalse(self.cli('assess', self.root / 'requirements.json')['ready'])
+
+    def test_moq_pack_step_external_and_batch_services(self):
+        r, d = self.fixture()
+        first = d['bom'][0]
+        first['quote'].update(minimum_order_quantity=11, order_multiple=5, purchase_quantity=15, tier_quantity=15)
+        external = dict(model='SYNTHETIC-LEAD', package='cable', external=True, component_ids=[],
+                        quantity=1, source_ids=['source'], quote=dict(first['quote'], unit_price=0.31))
+        d['bom'].append(external)
+        d['batch_fees'] = [dict(category='freight', amount=2, currency='CNY',
+                               queried_at=first['quote']['queried_at'], source_id='source')]
+        self.contract_cli(self.publish(r, d))
+        status = self.cli('design-evidence-check', self.root / 'contract.json')['cost']
+        count = len(d['bom']) - 1
+        self.assertEqual(status['subtotals']['board']['CNY'], count + .5)
+        self.assertEqual(status['subtotals']['external']['CNY'], 4.65)
+        self.assertEqual(status['subtotals']['fees']['CNY'], 2)
+        self.assertAlmostEqual(status['known_subtotal']['CNY'], count + .5 + 4.65 + 2)
+        self.assertAlmostEqual(status['known_net_per_unit']['CNY'], (count+3.1)/10)
+        self.assertAlmostEqual(status['known_allocated_per_unit']['CNY'], (count+.5+4.65+2)/10)
+        self.assertEqual(status['items'][0]['surplus'], 5)
+        self.assertIn('外设', (self.root / 'contract.md').read_text())
+        d['binding_budget'] = dict(amount=count+6, currency='CNY')
+        with self.assertRaisesRegex(Refused, 'budget exceeded'):
+            bom_status(d, {'source': {}})
+
+    def test_unknown_fees_and_non_equivalent_cost_scopes(self):
+        _, d = self.fixture()
+        fees = [dict(category='assembly', amount=None)]
+        cost = bom_status(dict(d, batch_fees=fees), {'source': {}})
+        self.assertFalse(cost['complete'])
+        self.assertIn('assembly', cost['missing_quotes'])
+        with self.assertRaisesRegex(Refused, 'unknown quotes'):
+            compare_bom_costs([d, dict(d, batch_fees=fees)])
+        fees[0].update(amount=2, currency='CNY', queried_at='2026-01-01', source_id='source')
+        with self.assertRaisesRegex(Refused, 'fee categories'):
+            compare_bom_costs([d, dict(d, batch_fees=fees)])
+        for field, value in [('unit_price', float('inf')), ('order_multiple', True),
+                             ('minimum_order_quantity', 11), ('order_multiple', 3), ('order_multiple', 0)]:
+            changed = deepcopy(d)
+            changed['bom'][0]['quote'][field] = value
+            with self.subTest(field=field, value=value), self.assertRaises(Refused):
+                bom_status(changed, {'source': {}})
+        with self.assertRaises(Refused):
+            bom_status(dict(d, bom=[dict(d['bom'][0], external=True), *d['bom'][1:]]), {'source': {}})
+
+    def test_cost_evidence_detects_stale_exports_without_granting_permission(self):
+        r, d = self.fixture()
+        self.contract_cli(self.publish(r, d))
+        bom, net = self.root/'parts.tsv', self.root/'board.enet'
+        bom.write_text('Synthetic exported BOM')
+        net.write_text('Synthetic matching pins')
+        args = ['design-evidence-check', self.root/'contract.json', '--bom', bom, '--netlist', net]
+        first = self.cli(*args)['cost_basis']
+        self.assertFalse(first['authorizes_pcb'])
+        prior = first['sha256']
+        self.assertEqual(self.cli(*args, '--previous-cost-basis', prior)['cost_basis']['sha256'], prior)
+        self.cli(*args[:-2], success=False)
+        for path in (bom, net):
+            original = path.read_bytes()
+            path.write_bytes(original+b'changed')
+            self.cli(*args, '--previous-cost-basis', prior, success=False)
+            path.write_bytes(original)
+        d['bom'][0]['quote']['unit_price'] += 1
+        self.contract_cli(self.publish(r, d))
+        self.cli(*args, '--previous-cost-basis', prior, success=False)
 
     def test_empty_reviews_boolean_pass_and_same_context_cannot_approve(self):
         for patch_ in ({'checks': []}, {'checks': [], 'passed': True},

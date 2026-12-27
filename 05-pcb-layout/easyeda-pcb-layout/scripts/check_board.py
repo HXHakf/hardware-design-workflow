@@ -10,6 +10,34 @@ from pcb_inductor import screen
 from pcb_width import audit, rl
 
 
+def replay_source(board, pack):
+    """Rebuild the projection from the board. A copied source digest alone proves nothing."""
+    source = pack.get("source")
+    if not (isinstance(source, dict) and source.get("backend") == "lceda-pro"
+            and (board.get("capture") or {}).get("backend") == "lceda-pro"):
+        return pack, "unverified", ["source"], False
+    from engineering_inputs import build_inputs
+
+    expected, _ = build_inputs(board)
+    differences = ["source." + key for key, value in expected["source"].items()
+                   if source.get(key) != value]
+    if source.keys() - expected["source"].keys():
+        differences.append("source")
+    # JSON booleans, numbers and absent fields must not be interchangeable. Key order is immaterial.
+    for key in ("kind", "version", "units", "layers", "limitations", "nets", "parts"):
+        if key == "parts" and key not in pack:
+            continue
+        if (json.dumps(pack.get(key), sort_keys=True, allow_nan=False)
+                != json.dumps(expected[key], sort_keys=True, allow_nan=False)):
+            differences.append(key)
+    if differences:
+        return pack, "mismatch", differences, False
+    # Legacy official exports omitted footprints. Only the replayed capture may supply them.
+    if "parts" not in pack:
+        return {**pack, "parts": expected["parts"]}, "matched", [], True
+    return pack, "matched", [], False
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     for n in ("pack", "constraints", "plan", "out"):
@@ -49,6 +77,8 @@ def main():
     assembly = None
     r["assemblyStatus"] = "not_checked"
     r["sourceStatus"] = "not_checked"
+    r["sourceDifferences"] = []
+    r["partsReconstructed"] = False
     r["limitations"] = q.get("limitations") or []
     if a.native_board:
         from check_assembly import match_pack, measure
@@ -56,32 +86,13 @@ def main():
         raw = a.native_board.read_bytes()
         board = json.loads(raw)
         assembly = measure(board, clearance=a.clearance_mm)
-        source = q.get("source")
-        if (
-            isinstance(source, dict)
-            and source.get("backend") == "lceda-pro"
-            and (board.get("capture") or {}).get("backend") == "lceda-pro"
-        ):
-            from engineering_inputs import build_inputs
-
-            expected, _ = build_inputs(board)
-            keys = ("source", "nets", "layers", "limitations")
-            same = all(q.get(k) == expected[k] for k in keys)
-            # Older official exports omitted parts. Only derive them after source
-            # and copper replay match, never by trusting a pasted fingerprint.
-            if same and "parts" not in q:
-                q = {**q, "parts": expected["parts"]}
-            r["sourceStatus"] = (
-                "matched" if same and q.get("parts") == expected["parts"] else "mismatch"
-            )
-        else:
-            r["sourceStatus"] = "unverified"
+        q, r["sourceStatus"], r["sourceDifferences"], r["partsReconstructed"] = replay_source(board, q)
         assembly["packMismatch"] = match_pack(board, q)
         if r["sourceStatus"] != "matched":
-            assembly["packMismatch"].append("原生来源未核实或走线数据与重放不一致")
+            assembly["packMismatch"].append("同版核对未通过 " + ", ".join(r["sourceDifferences"]))
         if assembly["packMismatch"]:
             assembly["passed"] = False
-            print("预览与原生的摆位或外框不符", assembly["packMismatch"])
+            print("来源、走线或摆位待核对", assembly["packMismatch"])
         assembly["boardSha256"] = hashlib.sha256(raw).hexdigest()
         r["inputs"]["native_board"] = assembly["boardSha256"]
         r["assemblyStatus"] = "screen_clear" if assembly["passed"] else "review"

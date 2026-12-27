@@ -57,6 +57,24 @@ def topology():
 
 
 class MainPathTests(unittest.TestCase):
+    def test_sheet_coordinates_are_local_and_unknown_pages_stay_conservative(self):
+        target, scene = topology()
+        del target['drawing_groups'], target['primary_paths']
+        pins = scene['pins']
+        frames = [{'moduleId': ref, 'bbox': [-10, -10, 60, 20], 'page': 'P1'} for ref in ('a', 'b')]
+        for page in ('P1', 'P2', None):
+            pins[1]['page'] = page or 'P2'
+            frames[1]['page'] = page
+            findings = []
+            ra.module_structure(target, {'moduleFrames': frames}, {'a': 'a', 'b': 'b'},
+                                pins, [], ca.DSU(2), 5, 4, findings)
+            self.assertEqual(any(x['rule'] == 'module-overlap' for x in findings), page != 'P2')
+        frames[1]['page'] = 'other'
+        findings = []
+        ra.module_structure(target, {'moduleFrames': frames}, {'a': 'a', 'b': 'b'},
+                            pins, [], ca.DSU(2), 5, 4, findings)
+        self.assertIn('module-frame-page', {x['rule'] for x in findings})
+
     def test_shared_projection_and_legacy(self):
         p,b,source,_ = fixture()
         validate(p,'plan')

@@ -18,7 +18,7 @@
 | :---: | :---: |
 | [![P4 · 双路稳压](../../examples/epd73-r19/images/sheet-4.webp)](../../examples/epd73-r19/images/sheet-4.webp) | [![P5 · 外设电源控制](../../examples/epd73-r19/images/sheet-5.webp)](../../examples/epd73-r19/images/sheet-5.webp) |
 
-**交付给 PCB**　保存、重开并回读工程，保留同版图纸、原生网表 `.enet`、BOM 和封装。先确认工程、图页、器件库与写入范围，再执行落图。
+**交付给 PCB**　保存、重开并回读工程，保留同版图纸、原生网表 `.enet`、BOM 和封装。先确认工程、图页、器件库与写入范围。转板前按该版本核价，等用户确认[本版成本](references/design-contract.md#同版成本复核)。
 
 <details>
 <summary>离线生成设计草稿</summary>
