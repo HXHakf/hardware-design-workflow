@@ -2,6 +2,8 @@
 
 改版时先核对工程、板、分支和保存版本。用同一次采集的原生 `board.json` 与走线 `copper-pack.json`，另存每轮输出。脚本只读输入，不调用客户端。选用与问题有关的检查即可。
 
+器件摆位、功率电感、圆角板框与丝印的默认做法见[PCB 设计规范](pcb-design.md)。预览用的 `roles/satellites` 约束与走线复核用的 `nets/roles` 网络分类用途不同。请分别保存。
+
 ## 走线、线宽与电感
 
 在 `05-pcb-layout/easyeda-pcb-layout` 运行。使用 `scripts/official_pcb.py local-dfm` 的 `--offline` 和 `--routing-pack-out` 获取配套输入。同版核验会比对原生来源摘要，并从原生板重建网络、层序、已知限制和封装。旧版官方包缺失封装时仅在重建匹配后补全。来源未知或不一致时 `sourceStatus` 为 `unverified` 或 `mismatch`，装配检查保留待复核项。`limitations` 记录未覆盖的图元及其他限制。`constraints.json` 沿用 `route_lint.py` 的网络分类，每个网络都应有 `class`。`widths.json` 列出本板各网允许的线宽，单位毫米。例如一张只有 X 网的测试板可以用 `{"X":[0.2]}`，对应的分类文件为 `{"nets":{"X":{"class":"SIG"}}}`。实际数值取自本版设计要求。

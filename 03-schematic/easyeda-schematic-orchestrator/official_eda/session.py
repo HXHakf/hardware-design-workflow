@@ -79,7 +79,8 @@ async function checkProject() {
   if (project?.uuid !== t.projectUuid || (t.projectName && project.friendlyName !== t.projectName))
     throw Error("Active project identity differs from the target");
   if (defaultClaim) {
-    if (await publicPersonalAccount(t.projectUuid) !== defaultClaim.account)
+    if ((t.expectedAccount && t.expectedAccount !== defaultClaim.account) ||
+        await publicPersonalAccount(t.projectUuid) !== defaultClaim.account)
       throw Error("Personal account changed in the public default window");
     if (project.collaborationMode !== undefined)
       throw Error("Unexpected collaboration mode in the public default window");
@@ -166,6 +167,17 @@ class LCEDA:
         self.executable = str(Path(found).resolve())
         self.evidence = Path(evidence) if evidence else None
         self._owned = {}
+        self._owned_renderers = {}
+        self._personal_contexts = {}
+        self._desktop_guard = False
+        self._desktop_owner = None
+
+    def keep_desktop(self):
+        from .desktop import ensure_visible, mac_owner
+        state = ensure_visible(self)
+        self._desktop_owner = mac_owner(self.executable)
+        self._desktop_guard = True
+        return state
 
     def version(self):
         process = subprocess.run([self.executable, "--help"], capture_output=True,
@@ -242,6 +254,13 @@ return JSON.stringify(observed).replace(/[^\x00-\x7f]/g, c =>
 
     def session(self, session):
         matches = [row for row in self.sessions() if row.get("sessionId") == session and row.get("status") == "alive"]
+        if session in self._owned:
+            if (len(matches) != 1 or type(matches[0].get("renderId")) is not int
+                    or self._owned_renderers.get(session) != matches[0]["renderId"]
+                    or matches[0].get("origin") != "cli" or matches[0].get("headless") is not True
+                    or _path(matches[0].get("path")) != self._owned[session]):
+                self.release_ownership(session)
+                raise OfficialError("Hidden renderer or ownership changed; preserving the window")
         require(len(matches) == 1, "Target desktop session is missing, ambiguous or closed")
         return matches[0]
 
@@ -249,13 +268,22 @@ return JSON.stringify(observed).replace(/[^\x00-\x7f]/g, c =>
         if path is not None:
             path = Path(path).resolve(strict=True)
             require(path.is_file() and path.suffix.lower() == ".eprj3", "An existing local .eprj3 file is required")
+        # Never turn an old or ambiguous session into a cleanup target, even on a failed open.
+        existing = {row.get("sessionId") for row in self.sessions()}
         options = ["--path", str(path)] if path else []
         value = self._request(["open", "--headless", "true", *options], timeout=45, label="open-hidden")
-        session = value.get("sessionId")
-        require(isinstance(session, str) and session and value.get("headless") is True,
-                "Missing hidden-session receipt")
-        self._owned[session] = path
+        require(isinstance(value, dict), "Missing hidden-session receipt")
+        session, render = value.get("sessionId"), value.get("renderId")
+        require(isinstance(session, str) and session.strip() and session not in existing
+                and session not in self._owned and value.get("headless") is True
+                and type(render) is int, "A fresh hidden session and renderer are required")
         require(_path(value.get("path")) == path, "Official open returned a different project path")
+        row = self.session(session)
+        require(row.get("origin") == "cli" and row.get("headless") is True
+                and type(row.get("renderId")) is int and row["renderId"] == render
+                and _path(row.get("path")) == path, "Hidden renderer or ownership differs from opening receipt")
+        self._owned[session] = path
+        self._owned_renderers[session] = render
         return session
 
     @contextmanager
@@ -352,6 +380,10 @@ return {projectUuid:t.projectUuid, documentUuid:t.documentUuid, tab, pane:start.
     def owns(self, session, path):
         return session in self._owned and self._owned[session] == path
 
+    def release_ownership(self, session):
+        self._owned.pop(session, None)
+        self._owned_renderers.pop(session, None)
+
     def close_remaining(self):
         failures = []
         for session in tuple(self._owned):
@@ -359,7 +391,18 @@ return {projectUuid:t.projectUuid, documentUuid:t.documentUuid, tab, pane:start.
                 self.close_owned(session)
             except (OfficialError, OSError) as error:
                 failures.append(f"{session}: {error}")
-        require(not failures, "Owned hidden session cleanup failed: " + "; ".join(failures))
+        if self._desktop_guard:
+            from .desktop import ensure_visible, mac_owner
+            self._desktop_guard = False
+            try:
+                owner = self._desktop_owner
+                if owner is None or (owner and owner.intersection(mac_owner(self.executable))):
+                    ensure_visible(self)
+                elif not owner:
+                    failures.append("无法核对桌面进程，未重启应用")
+            except (ValueError, OSError, subprocess.SubprocessError) as error:
+                failures.append("桌面窗口复核未完成: " + str(error))
+        require(not failures, "EDA session cleanup failed: " + "; ".join(failures))
 
     def close_owned(self, session):
         require(session in self._owned, "Will only close a hidden session created by this process")
@@ -369,7 +412,7 @@ return {projectUuid:t.projectUuid, documentUuid:t.documentUuid, tab, pane:start.
         value = self._request(["session", "close", "--session", session, "--destroy", "true"], label="close-hidden")
         require(value.get("sessionId") == session and value.get("status") == "closed",
                 "Missing verified close for owned session")
-        del self._owned[session]
+        self.release_ownership(session)
         return value
 
     def import_local(self, archive, destination, mode):

@@ -29,7 +29,14 @@ class OfficialSchematic:
         self.editors = {}
         self.saved = {}
         self._reviewed_target = None
-        atexit.register(self.client.close_remaining)
+        atexit.register(self._close_clean)
+    def _close_clean(self):
+        for item in self.editors.values():
+            if getattr(item,"dirty",False):
+                # Preserve uncertain renders for native inventory and journal reconciliation.
+                self.client.release_ownership(item.target.session)
+                self.client._record("retained-unsaved",item.target.editor_args() | {"session":item.target.session})
+        self.client.close_remaining()
 
     def planner(self):
         binary = self.offline_binary or os.environ.get("ESO_OFFLINE_PLANNER_BIN") or os.environ.get("EASYEDA_BIN") or "easyeda"
@@ -40,14 +47,25 @@ class OfficialSchematic:
                 "sessions": self.client.sessions(), "level": "official-read-only-discovery"}
 
     def bind_reviewed_target(self, contract, approval, *, evidence_root=None):
-        """Enable this adapter for exactly one confirmed local target, never a general editor."""
+        """Bind one confirmed target to this adapter, without reusing user sessions."""
         from .core import check_confirmation
         self._reviewed_target = None
         check_confirmation(contract, approval, evidence_root=evidence_root)
+        if contract.get("scope")=="approved-personal-page":
+            self._cloud_args(contract["target"])
+            self._reviewed_target=digest(contract["target"])
+            return
         if contract.get("scope") != "approved-local-page":
             raise Refused("expected explicit local project binding")
         self._check_local(contract["target"])
         self._reviewed_target = digest(contract["target"])
+
+    def _cloud_args(self,target):
+        from .core import decision_reference
+        b=target.get("online_write",{})
+        if (self.mode!="online" or self.window or self.project_path or self.branch or "local_write" in target or
+           b.get("mode")!="online" or b.get("branch")!="personal-default" or not decision_reference(b.get("decision_ref",""))):
+            raise Refused("require an exact dedicated personal cloud target, no local file/session/override")
 
     def _check_local(self, target):
         local = target.get("local_write") if isinstance(target, dict) else None
@@ -61,6 +79,11 @@ class OfficialSchematic:
     def _check_write(self, target):
         if not isinstance(target, dict):
             raise Refused("require an explicit project and page")
+        if "online_write" in target:
+            self._cloud_args(target)
+            if self._reviewed_target!=digest(target):
+                raise Refused("unconfirmed cloud target")
+            return
         if "local_write" in target:
             self._check_local(target)
             if self._reviewed_target != digest(target):
@@ -71,6 +94,19 @@ class OfficialSchematic:
     def editor(self, target, *, mutation=False):
         if not self.mode or not target:
             raise Refused("Use explicit --mode and target project/document identities")
+        if "online_write" in target:
+            from official_eda.personal import PersonalPage
+            self._cloud_args(target)
+            if mutation: self._check_write(target)
+            key=(target["project_uuid"],target["document_uuid"])
+            if key not in self.editors:
+                self.editors[key]=PersonalPage.open(self.client,target)
+                self.editors[key].identity_digest=digest(target)
+            owner=self.editors[key]
+            if not isinstance(owner,PersonalPage) or owner.identity_digest!=digest(target):
+                raise Refused("cloud editor binding changed")
+            if mutation and not owner.writable: owner.authorize_checked()
+            return owner
         if mutation and (not self.project_path or self.window or self.mode == "online"):
             raise Refused("Schematic writes need a new hidden session on the authorized local .eprj3")
         if mutation:
@@ -100,7 +136,9 @@ class OfficialSchematic:
         return self.editors[key]
 
     def guard(self, target):
-        if isinstance(target, dict) and "local_write" in target:
+        if isinstance(target,dict) and "online_write" in target:
+            self._cloud_args(target)
+        elif isinstance(target, dict) and "local_write" in target:
             self._check_local(target)
         else:
             self._check_write(target)
@@ -137,6 +175,15 @@ return schematics.flatMap(s=>s.page.map(p=>p.uuid));
                 len(set(docs)) != len(docs) or active.target.document_uuid not in docs):
             raise Refused("Incomplete native schematic page inventory")
         counts = Counter()
+        if "online_write" in target:
+            if docs!=[target["document_uuid"]]:
+                raise Refused("online page needs an unambiguous single-page board")
+            rows=active.invoke("""const c=await eda.sch_PrimitiveComponent.getAll();return c.filter(o=>o.getState_ComponentType()==="part").map(o=>o.getState_Designator());""",label="online-designators")["result"]
+            counts.update(rows)
+            names=set(expected.get("parts",{})) | set(expected.get("absentParts",[]))
+            if any(counts[ref]!=(1 if ref in expected.get("parts",{}) else 0) for ref in names):
+                raise Refused("personal project inventory mismatch")
+            return
         try:
             for doc in docs:
                 selected = Editor(self.client, replace(active.target, document_uuid=doc))
@@ -213,12 +260,19 @@ throw Error("Title block readback differs");
         self.guard(target)
         selected = self.editor(target, mutation=True)
         value = selected.save()
+        if "online_write" in target:
+            return self.envelope(selected.context(),value)
         source = self.source_file(selected)
         self.saved[target["document_uuid"]] = (source, file_sha256(source))
         return self.envelope(selected.context(), value)
 
     def reopen(self, target):
         selected = self.editor(target, mutation=True)
+        if "online_write" in target:
+            fresh,rcpt=selected.reopen_saved(target)
+            fresh.identity_digest=selected.identity_digest
+            self.editors[target["project_uuid"],target["document_uuid"]]=fresh
+            return rcpt
         source, digest = self.saved[target["document_uuid"]]
         fresh, after = selected.reopen_local(source, digest, require_change=False)
         if after != digest:

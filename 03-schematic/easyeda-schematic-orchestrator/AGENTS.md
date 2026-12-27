@@ -14,6 +14,8 @@ It requires no extra model API key: the host assistant performs reasoning; Pytho
 5. Report offline readiness, official session readiness, and actual live acceptance separately.
    Check that the native capture is compatible with the installed offline compiler.
 
+For personal default online projects, see [online design](references/online-design.md). Keep existing user editors untouched, check the exact account, project, board, page and saved revision, and verify cost and PCB write decisions before transfer.
+
 ## If asked to develop this repository
 
 - Read [CONTRIBUTING.md](CONTRIBUTING.md) and the reference relevant to the change.

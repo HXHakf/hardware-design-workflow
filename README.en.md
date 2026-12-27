@@ -257,6 +257,18 @@ The writeback plan binds the candidate to the source board and any supplied netl
 
 </details>
 
+### Suggest placement constraints
+
+In the repository root, try the offline example below. The preview proposes associations for nearby parts using named nets and unique physical pads. Review the suggestions and unresolved cases in `constraint-review.json`. Manual assignments and locks take precedence. The search radius is only for candidate discovery. This command does not route tracks or write to an editor.
+
+```sh
+pcb=05-pcb-layout/easyeda-pcb-layout
+python3 "$pcb/scripts/preview.py" --auto-constraints --board "$pcb/examples/synthetic-board.json" \
+  --netlist "$pcb/examples/synthetic.enet" --out runs/auto-preview
+```
+
+Open `runs/auto-preview/layout.html` and inspect the association between `C1` and `U1`. See the [PCB design guide](05-pcb-layout/easyeda-pcb-layout/references/pcb-design.md) for outlines, assembly clearances, trace widths, inductors, return paths and markings.
+
 ### Review a board revision
 
 Use the [offline PCB review guide](05-pcb-layout/easyeda-pcb-layout/references/pcb-quality.md) to check trace-width changes against a per-net plan and screen copper under inductors. With a native snapshot, the checker rebuilds routing data and compares the source, layer stack and footprints. Mismatched versions fail even with a perfect routing score. Outline and marking checks are available separately. Keep the input hashes and unresolved checks alongside each revision. Run native DRC, inspect fabrication outputs and verify physical fit separately.
@@ -284,6 +296,12 @@ Use the [offline PCB review guide](05-pcb-layout/easyeda-pcb-layout/references/p
 | [![Plane resonance](examples/epd73-r19/media/resonance.gif)](https://hxhakf.github.io/hardware-design-workflow/engine/layout-verifier.html) | [![Cooling comparison](examples/epd73-r19/media/thermal.gif)](https://hxhakf.github.io/hardware-design-workflow/engine/layout-verifier.html) |
 
 [Try placement](https://hxhakf.github.io/hardware-design-workflow/engine/layout-planner.html) · [Open the field viewer](https://hxhakf.github.io/hardware-design-workflow/engine/layout-verifier.html) · [Credits and licenses](05-pcb-layout/easyeda-pcb-layout/assets/UPSTREAM.md)
+
+## Online drawing
+
+With the official desktop client already in online mode, `eso-online` can bind a reviewed design to a specific page on a personal project's default revision. Drawing uses a dedicated visible editor. Verification reopens the document in an independent session. The workflow does not take over existing user windows or switch client modes.
+
+Use `pcb-online` for inventory, initial transfer to an empty PCB after cost and write confirmation, or fabrication file checks. The initial transfer supports a single sheet. Multi-sheet readback requires a verified page roster. See [online setup and checks](03-schematic/easyeda-schematic-orchestrator/references/online-design.md). Offline simulations do not establish live acceptance.
 
 ## Installation
 

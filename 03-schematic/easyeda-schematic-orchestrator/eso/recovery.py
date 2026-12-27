@@ -101,7 +101,7 @@ def _recover_stage_locked(adapter, source_dir, output_dir):
     target = contract['target']
     if state.get('target') != target:
         raise Refused('staging target differs from confirmed contract')
-    if contract.get("scope") == "approved-local-page":
+    if contract.get("scope") in ("approved-local-page", "approved-personal-page"):
         adapter.bind_reviewed_target(contract, approval)
     for name, value in (('contract', contract), ('plan', plan), ('bindings', bindings)):
         if state.get(name + '_sha256') != digest(value):
@@ -199,13 +199,20 @@ def _recover_stage_locked(adapter, source_dir, output_dir):
         dump(output / 'placement-save.json', saved)
         if result(saved).get('saved') is not True:
             raise Refused('recovery save did not return boolean saved:true')
+        if contract.get("scope") == "approved-personal-page":
+            reopened = adapter.reopen(target)
+            dump(output / "placement-reopen.json", reopened)
+            restored = adapter.snapshot(target)
+            dump(output / "placement-restored.json", restored)
+            if snapshot_fingerprint(restored) != snapshot_fingerprint(after):
+                raise Refused("recovered online placement changed after reopening")
         recovered.update(state='placed', primitive_ids={ref: part['primitiveId'] for ref, part in completed.items()})
     except Exception as error:
         recovered.update(state='incomplete', error=str(error))
         dump(output / 'stage.json', recovered)
         try:
             dump(output / 'failure-readback.json', adapter.snapshot(target))
-            if placement_started:
+            if placement_started and contract.get("scope") != "approved-personal-page":
                 dump(output / 'failure-save.json', adapter.run(['sch', 'save'], target=target))
         except Exception as read_error:
             dump(output / 'failure-readback-error.json', {'error': str(read_error)})

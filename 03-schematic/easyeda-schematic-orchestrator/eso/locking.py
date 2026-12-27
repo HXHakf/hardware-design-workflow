@@ -47,6 +47,9 @@ def target_lock(target):
     directory = Path(os.environ.get('ESO_LOCK_DIR', Path.home() / '.local/share/eso/locks'))
     key = digest([target['project_uuid'], target['document_uuid']])
     with ExitStack() as locks:
+        if target.get('online_write'):
+            key_cloud=digest(['cloud-project',target['project_uuid']])
+            locks.enter_context(file_lock(directory/(key_cloud+'.lock'),busy_message='personal project is already busy'))
         binding = target.get('local_write')
         if binding:
             project_key = digest(['local-project', str(Path(binding['path']).resolve())])

@@ -27,7 +27,7 @@ stage 首先保存原始空白快照到 `compatibility/before.json`，将明确�
 当前真实 CLI 集成测试要求支持十一类清单的构建，也验证缺类、未知类、不可用 pins 及孤立引脚拒绝。
 
 同一工程存在多个官方编辑会话时，用 `LCEDA-Pro session list` 和会话内模式、工程、图页、分支核对身份。
-`eso --session ...` 绑定已打开会话作只读核验。自动写入使用 `--project-path` 打开已授权本地副本的隐藏会话。
+`eso --session ...` 绑定已打开会话作只读核验。本地写入使用 `--project-path` 打开已授权副本的隐藏会话。个人默认在线版本按[全在线绘图](../references/online-design.md)使用专用绘图窗口与独立回读会话。
 每次重开重新核对会话 ID，离线 compose/dry-run 仅使用本地快照和源文件。
 
 ## 完整文字测量

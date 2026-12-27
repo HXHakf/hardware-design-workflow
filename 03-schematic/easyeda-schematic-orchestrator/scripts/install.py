@@ -20,6 +20,12 @@ PAYLOAD = ("SKILL.md", "README.md", "README.en.md", "AGENTS.md", "LICENSE", "NOT
            "pyproject.toml", "agents", "eso", "official_eda", "schemas", "scripts", "references", "docs", "examples", "tests",
            "extras/schematic-verified-layout")
 MARKER = ".eso-install.json"
+LAUNCHERS = {"eso": "eso.cli", "eso-online": "eso.online", "pcb-online": "official_eda.online_board"}
+
+
+def launcher_paths(bin_dir):
+    suffix = ".cmd" if os.name == "nt" else ""
+    return {name: bin_dir / (name + suffix) for name in LAUNCHERS}
 
 
 def payload_files(source):
@@ -64,28 +70,40 @@ def checked_paths(source, skill, runtime, bin_dir, replace):
     runtime_marker = read_marker(runtime / MARKER)
     if runtime.exists() and any(runtime.iterdir()) and runtime_marker.get("owner") != OWNER:
         raise ValueError("Existing unmanaged runtime; choose a new --runtime-dir (never deleted automatically)")
-    launcher = bin_dir / ("eso.cmd" if os.name == "nt" else "eso")
-    if launcher.exists() and OWNER not in launcher.read_text(encoding="utf-8") and not replace:
-        raise ValueError("Existing unmanaged eso launcher; inspect it first or choose another --bin-dir")
-    return launcher
+    paths = launcher_paths(bin_dir)
+    for name, launcher in paths.items():
+        if launcher.is_symlink() or (launcher.exists() and not launcher.is_file()):
+            raise ValueError(f"Unexpected launcher path: {launcher}")
+        if launcher.is_file() and OWNER not in launcher.read_text(encoding="utf-8") and not replace:
+            raise ValueError(f"Existing unmanaged {name} launcher; inspect it first or choose another --bin-dir")
+    return paths["eso"]
 
 
-def launcher_text(python, windows=None):
+def launcher_text(python, windows=None, *, module="eso.cli"):
+    if module not in LAUNCHERS.values():
+        raise ValueError("Unsupported launcher module")
     windows = os.name == "nt" if windows is None else windows
     if windows:
         if any(c in str(python) for c in '%\r\n"'):
             raise ValueError("Windows runtime path contains unsupported command characters")
-        return f'@rem {OWNER}\n@"{python}" -I -m eso.cli %*\n'
-    return f'#!/bin/sh\n# {OWNER}\nexec {shlex.quote(str(python))} -I -m eso.cli "$@"\n'
+        return f'@rem {OWNER}\n@"{python}" -I -m {module} %*\n'
+    return f'#!/bin/sh\n# {OWNER}\nexec {shlex.quote(str(python))} -I -m {module} "$@"\n'
+
+
+def create_environment(path, *, with_pip=True):
+    # A copied standalone Python started from a launcher alias can lose its base stdlib.
+    # Follow the host's normal venv strategy on POSIX and keep Windows launchers native.
+    venv.EnvBuilder(with_pip=with_pip, symlinks=os.name != "nt").create(path)
 
 
 def install(source, skill, runtime, bin_dir, replace=False, dry_run=False):
     files = payload_files(source)
     launcher = checked_paths(source, skill, runtime, bin_dir, replace)
     python = runtime / "venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-    content = launcher_text(python)
+    entries = {name: launcher_text(python, module=module) for name, module in LAUNCHERS.items()}
     manifest = {"owner": OWNER, "source_sha256": source_hash(source, files),
-                "skill": str(skill), "python": str(python), "launcher": str(launcher)}
+                "skill": str(skill), "python": str(python), "launcher": str(launcher),
+                "launchers": {name:str(path) for name,path in launcher_paths(bin_dir).items()}}
     if dry_run:
         return {"status": "dry-run", **manifest, "writes": False,
                 "network": "pip dependencies only during actual install; no EDA calls"}
@@ -95,7 +113,7 @@ def install(source, skill, runtime, bin_dir, replace=False, dry_run=False):
     # Mark this dedicated runtime before creation, so interrupted installs can resume.
     (runtime / MARKER).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     if not python.exists():
-        venv.EnvBuilder(with_pip=True).create(runtime / "venv")
+        create_environment(runtime / "venv")
     subprocess.run([str(python), "-m", "pip", "install", "--disable-pip-version-check", str(source)], check=True)
     subprocess.run([str(python), "-I", "-m", "eso.cli", "--version"], check=True)
     backup = None
@@ -122,11 +140,19 @@ def install(source, skill, runtime, bin_dir, replace=False, dry_run=False):
                 if backup:
                     shutil.move(str(backup), str(skill))
                 raise
-    if launcher.exists() and OWNER not in launcher.read_text(encoding="utf-8"):
-        shutil.copy2(launcher, launcher.with_name(launcher.name + ".backup-" + uuid.uuid4().hex[:8]))
-    launcher.write_text(content, encoding="utf-8")
-    if os.name != "nt":
-        launcher.chmod(0o755)
+    for name, path in launcher_paths(bin_dir).items():
+        if path.is_symlink():
+            raise ValueError(f"Unexpected symbolic link: {path}")
+        if path.exists() and OWNER not in path.read_text(encoding="utf-8"):
+            if not replace:
+                raise ValueError(f"New unmanaged launcher during installation: {path}")
+            shutil.copy2(path, path.with_name(path.name + ".backup-" + uuid.uuid4().hex[:8]))
+        with tempfile.TemporaryDirectory(dir=bin_dir, prefix=".eso-launcher-") as tmp:
+            candidate = Path(tmp)/path.name
+            candidate.write_text(entries[name], encoding="utf-8")
+            if os.name != "nt":
+                candidate.chmod(0o755)
+            os.replace(candidate, path)
     return {"status": "installed", **manifest, "backup": str(backup) if backup else None,
             "next": "Run launcher --version; read docs/AI-SETUP.md; no EDA project was changed"}
 

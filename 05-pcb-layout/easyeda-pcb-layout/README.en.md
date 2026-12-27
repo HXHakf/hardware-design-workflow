@@ -39,6 +39,10 @@ Run the geometry regression from this skill directory. The test checks simulated
 python3 -m unittest discover -s tests -p test_pcb_layout_writeback.py -k off_center_top_quarter_turn
 ```
 
+## Placement and assembly review
+
+Use `preview.py --auto-constraints` to propose nearby pad associations and inspect the unresolved items. Check the [PCB design guide](references/pcb-design.md) for assembly access, return paths, outline and marking rules. See [online board checks](../../03-schematic/easyeda-schematic-orchestrator/references/online-design.md) for a personal default project.
+
 ## Plan routing offline
 
 From this directory, run the synthetic fixture. Expect two clocks, eight data nets and two control nets in separate batches. Missing approvals and layout evidence remain visible.

@@ -43,7 +43,7 @@ Use the schematic environment from the installation guide below.
 | Get manufacturer datasheets and review reference circuits | Bind library entries, place components, and connect them | Save, reopen, and keep pin-by-pin readback evidence |
 | Propose a design and an acceptance scope for approval | Compare layouts and run the implemented parameter checks | Resume interrupted work by restoring missing parts and measured text geometry |
 
-Automatic writes start on a blank local `ESO-TEST-*` page or a [specifically authorized local page](references/design-contract.md#本地页授权). Further writes require proof that the affected objects belong to this run. You can install the workflow, search the knowledge base, and try the offline tools before choosing parts or operating conditions for a particular project.
+Start with a blank local `ESO-TEST-*` page, a [specifically authorized local page](references/design-contract.md#本地页授权), or a [reviewed personal default online page](references/online-design.md). Further writes require proof that the affected objects belong to this run. You can install the workflow, search the knowledge base, and try the offline tools before choosing parts or operating conditions for a particular project.
 
 ```mermaid
 flowchart LR

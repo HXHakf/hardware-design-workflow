@@ -39,6 +39,10 @@
 python3 -m unittest discover -s tests -p test_pcb_layout_writeback.py -k off_center_top_quarter_turn
 ```
 
+## 摆位与布线前的检查
+
+从[PCB 设计规范](references/pcb-design.md)核对装配空间、板框、功率器件、回流和标记。在预览命令中加 `--auto-constraints` 可获得候选归属和待核对的器件。原生快照变化后重新生成。可选在线入口见[全在线工程核对](../../03-schematic/easyeda-schematic-orchestrator/references/online-design.md)。
+
 ## 离线规划布线
 
 从本目录执行。先排两条时钟线，再排 8 条数据线，最后安排两条控制线。这个合成样例没有审批记录，命令会列出待补项。

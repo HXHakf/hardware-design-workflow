@@ -257,6 +257,18 @@ python3 "$pcb/scripts/design_gate.py" batches "$pcb/examples/synthetic-routing-b
 
 </details>
 
+### 自动生成布局约束
+
+先用同一份原生 PCB 快照与网表，找到主器件和附近同网的唯一焊盘。工具会提出去耦、晶振、电感、串阻或保护件的归属建议，不确定的关系留在 `constraint-review.json` 中。可同时指定手工 `--constraints`。在仓库根目录用合成板试跑以下命令，无需连接编辑器。
+
+```sh
+pcb=05-pcb-layout/easyeda-pcb-layout
+python3 "$pcb/scripts/preview.py" --auto-constraints --board "$pcb/examples/synthetic-board.json" \
+  --netlist "$pcb/examples/synthetic.enet" --out runs/auto-preview
+```
+
+打开 `runs/auto-preview/layout.html`。核对 `C1` 是否贴近 `U1` 的供电脚。搜索半径只限定候选范围。换版时重新生成约束。[PCB 设计规范](05-pcb-layout/easyeda-pcb-layout/references/pcb-design.md) 包含板框圆角、装配、线宽、去耦、功率电感、回流以及双面丝印的检查顺序。
+
 ### 复核同一版 PCB
 
 [离线检查指南](05-pcb-layout/easyeda-pcb-layout/references/pcb-quality.md) 用一份网络分类表和逐网线宽计划检查中途换宽、焊盘引出和电感下方走线。附上原生快照后，工具会重建实际走线，核对来源、层序、封装和同面间隙。板框和丝印可单独检查。即使评分满分，混用不同版本的输入也会被拦截。报告分别列出发现、缺测项和输入摘要，方便改版后对照。原生 DRC、光绘和装配实测仍需分别确认。
@@ -285,6 +297,12 @@ python3 "$pcb/scripts/design_gate.py" batches "$pcb/examples/synthetic-routing-b
 
 [试排器件](https://hxhakf.github.io/hardware-design-workflow/engine/layout-planner.html) · [打开物理场验证器](https://hxhakf.github.io/hardware-design-workflow/engine/layout-verifier.html) · [开物与 Three.js 来源](05-pcb-layout/easyeda-pcb-layout/assets/UPSTREAM.md)
 
+## 全在线绘图
+
+在已处于全在线模式的嘉立创 EDA 专业版桌面客户端上，`eso-online` 可将已审阅和授权的设计绑定到个人默认工程和具体图页。绘图使用专用可见窗口，检查与重开回读使用独立会话。用户窗口、指定版本与团队工程不套用该入口。
+
+`pcb-online` 可复核已有板，或在本版成本与转板授权均已确认后，向同一 Board 的空 PCB 首次导入已核对的单页原理图。多页按图页清单做整板对账。制造导出保留 DRC、网表、光绘和版本证据。详见[全在线绘图、转板与导出](03-schematic/easyeda-schematic-orchestrator/references/online-design.md)。仓库回归使用模拟会话和合成样板，实际工程仍需现场复验。
+
 ## 安装与使用
 
 先[下载仓库](https://github.com/HXHakf/hardware-design-workflow/archive/refs/heads/main.zip)并解压，或使用[离线体验](#离线体验)中的 Git 命令克隆。按 [AGENTS.md](AGENTS.md) 找到五个阶段，在本地宿主中注册各阶段含 `SKILL.md` 的完整目录。Codex 可使用 `~/.agents/skills/`。需求、选型和预览可按需启用，预览依赖阶段 05 的脚本与资源。联网选型见[立创商城取证指南](02-part-selection/schematic-part-selection/references/lcsc-research.md)。
@@ -305,6 +323,8 @@ PCB 技能需要一个尚不存在的目录，下例假设父目录已存在。
 PCB_SKILL_DIR="$HOME/.agents/skills/easyeda-pcb-layout"
 python3 05-pcb-layout/easyeda-pcb-layout/scripts/install.py --dest "$PCB_SKILL_DIR"
 python3 "$PCB_SKILL_DIR/scripts/official_pcb.py" --help
+eso-online contract --help
+pcb-online --help
 ```
 
 </details>

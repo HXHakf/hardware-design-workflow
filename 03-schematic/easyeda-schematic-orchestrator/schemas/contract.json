@@ -326,7 +326,8 @@
     "scope": {
       "enum": [
         "test-project-only",
-        "approved-local-page"
+        "approved-local-page",
+        "approved-personal-page"
       ]
     },
     "target": {
@@ -365,6 +366,37 @@
           "required": [
             "path",
             "mode",
+            "decision_ref"
+          ],
+          "additionalProperties": false
+        },
+        "online_write": {
+          "type": "object",
+          "properties": {
+            "board_uuid": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{16,32}$"
+            },
+            "pcb_uuid": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{16,32}$"
+            },
+            "mode": {
+              "const": "online"
+            },
+            "branch": {
+              "const": "personal-default"
+            },
+            "decision_ref": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "board_uuid",
+            "pcb_uuid",
+            "mode",
+            "branch",
             "decision_ref"
           ],
           "additionalProperties": false
@@ -463,7 +495,7 @@
       "if": {
         "properties": {
           "scope": {
-            "const": "approved-local-page"
+            "const": "approved-personal-page"
           }
         }
       },
@@ -475,23 +507,63 @@
         "properties": {
           "target": {
             "required": [
-              "local_write"
-            ]
-          }
-        }
-      },
-      "else": {
-        "properties": {
-          "target": {
+              "online_write"
+            ],
             "not": {
               "required": [
                 "local_write"
               ]
-            },
-            "properties": {
-              "project_name": {
-                "pattern": "^ESO-TEST-[A-Za-z0-9_-]+$"
+            }
+          }
+        }
+      },
+      "else": {
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "scope": {
+                  "const": "approved-local-page"
+                }
               }
+            },
+            "then": {
+              "required": [
+                "target",
+                "design_evidence"
+              ],
+              "properties": {
+                "target": {
+                  "required": [
+                    "local_write"
+                  ]
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "target": {
+                  "not": {
+                    "required": [
+                      "local_write"
+                    ]
+                  },
+                  "properties": {
+                    "project_name": {
+                      "pattern": "^ESO-TEST-[A-Za-z0-9_-]+$"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "properties": {
+          "target": {
+            "not": {
+              "required": [
+                "online_write"
+              ]
             }
           }
         }
