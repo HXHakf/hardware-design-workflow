@@ -67,6 +67,8 @@ pcb-online --design "$DESIGN" --out "$TRANSFER" transfer \
 
 ## 已有 PCB 复核和制造导出
 
+空板只做清点。若目标还没有板框，传入 `--enet` 时会在 `parity.json` 记录 `not_checked` 并返回非零，不能将零个引脚视为通过。未通过合同核对时不占用清点输出目录。开始真实操作后保留现场回执，先核对错误再继续。
+
 ```sh
 pcb-online --design "$DESIGN" --roster "$ROSTER" --out "$CHECK" inventory --enet "$ENET"
 pcb-online --design "$DESIGN" --roster "$ROSTER" --out "$OUTPUT" manufacture \
@@ -76,3 +78,14 @@ pcb-online --design "$DESIGN" --roster "$ROSTER" --out "$OUTPUT" manufacture \
 单页工程省略 `--roster`。`ENET` 是所有原理图页共用的原生网表。先复核 `inventory.json`、`board.json` 和 `parity.json`，用该次已审查的 `hash` 填 `REVIEWED_PCB_SHA256`。导出前后核对同一工程和图板、正文摘要与原生 DRC。按需输出工程归档、网表、BOM、Gerber、钻孔、贴装坐标、IPC-D-356、OBJ 和 STEP。`preview` 中的独立页面供检查，布局估算与实际光绘分开看。原始工程标识、账号和窗口回执留在私有目录。导出不代表实板验收，也不发单、不付款。
 
 本仓库用合成板、模拟桌面和独立 Chromium 做软件回归。每次真实工程仍要按现场版本验证编辑、保存、重开和导出。
+
+
+## 只重试预览
+
+在同一 Python 环境内处理本次工具生成的可信文件。若制造导出和 `raw-preview` 都已完成，只有最后整理预览时写盘失败，可在阶段 03 目录运行以下命令，无需再打开编辑器。先确认原始记录、板版本和可用空间。已有同名目录时换用新目录，避免覆盖其他结果。
+
+```sh
+python3 -m official_eda.online_preview "$OUTPUT/raw-preview" "$OUTPUT/preview"
+```
+
+预览先在同级临时目录组装，三个文件齐备后再移到目标。这个操作只整理离线页面和脱敏后的 DRC 摘要，不能代替原生核验。若中断的是实际绘图，必须先复查现场和原始日志，未确认前不能重放写入批次。无法证明归属的窗口保持打开，用户已退出或替换桌面进程时不代为重启。

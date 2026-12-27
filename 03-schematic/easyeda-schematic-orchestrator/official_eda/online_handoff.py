@@ -2,11 +2,11 @@
 
 import copy
 
-from eso.core import dump, file_digest, load
+from eso.core import digest, dump, file_digest, load
 
 from .artifacts import export_file
 from .inspection_only import _reader_for_checks
-from .online_board import body, bound, compare_board, inventory, sch_evidence
+from .online_board import approved, body, bound, compare_board, inventory, sch_evidence
 from .pcb import check_drc
 from .pcb_persistence import geometry_compare, verify_transfer
 from .pcb_snapshot import project_snapshot
@@ -38,15 +38,18 @@ def export_project(editor, out):
 
 def handoff(design, out, sch, previous=None, opening=None):
     require(not opening or previous, "Need the matching previous board for a first-save comparison")
-    out.mkdir(mode=0o700, parents=True, exist_ok=False)
+    contract, _, _ = approved(design)
+    basis = digest(contract)
     page_source = (sch / "source.body").read_bytes().decode("utf-8")
     enet = (sch / "board.enet").read_bytes()
-    ids = sch_evidence(design, out / "pre", page_source, enet)
+    out.mkdir(mode=0o700, parents=True, exist_ok=False)
+    ids = sch_evidence(design, out / "pre", page_source, enet, expected_contract=basis)
     (out / "design.enet").write_bytes(enet)
     folder = out / "pcb"
-    with bound(design, folder) as (e, t, plan):
+    with bound(design, folder, expected_contract=basis) as (e, t, plan):
         e = _reader_for_checks(e)
         initial = inventory(e, folder)
+        require((folder / "board.json").is_file(), "A handoff needs an existing board outline")
         board = load(folder / "board.json")
         require(board["capture"]["documentUuid"] == ids["pcb"], "Wrong destination PCB")
         if previous:

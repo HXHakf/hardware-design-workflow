@@ -2,6 +2,7 @@
 
 import collections
 import json
+from decimal import Decimal
 
 from .pcb_serialization import parse, same_value
 from .session import require
@@ -17,6 +18,13 @@ def split_source(data):
         require(key not in out, "Duplicate primitive in PCB body")
         out[key] = (a, b)
     return out
+
+
+def known_color_default(layer, before, after):
+    return type(layer) is int and (layer, before, after) in (
+        (19, "#386d7d", "#39503f"),
+        (24, "#a.492f", "#0a492f"),
+    )
 
 
 def opening_defaults(before, after):
@@ -42,10 +50,10 @@ def opening_defaults(before, after):
                 ok = name in x and v is None and type(w) in (float, int) and w == 0
             if t == "LAYER" and name == "inactiveColor":
                 ok = (
-                    tag == ["LAYER", 19]
-                    and (v, w) == ("#386d7d", "#39503f")
-                    or tag == ["LAYER", 24]
-                    and (v, w) == ("#a.492f", "#0a492f")
+                    isinstance(tag, list)
+                    and len(tag) == 2
+                    and tag[0] == "LAYER"
+                    and known_color_default(tag[1], v, w)
                 )
             if t == "PRIMITIVE" and name == "display":
                 ok = (
@@ -68,6 +76,14 @@ def opening_defaults(before, after):
     return dict(changes=changes, records=len(a))
 
 
+def within_tolerance(first, second, limit):
+    """Compare native decimal units without rounding an inclusive boundary out of range."""
+    if type(first) not in (int, float) or type(second) not in (int, float):
+        return False
+    a, b = Decimal(str(first)), Decimal(str(second))
+    return a.is_finite() and b.is_finite() and abs(a-b) <= Decimal(str(limit))
+
+
 def geometry_compare(before, after, *, initial=False):
     """Native component centers are saved at 0.0001 mil, pin center getters quantize to 0.1 mil."""
     deltas = collections.Counter()
@@ -81,17 +97,26 @@ def geometry_compare(before, after, *, initial=False):
                 if (
                     scope == "silk[]"
                     and k in ("X", "Y")
-                    and not (a.get("visible") or a.get("keyVisible"))
+                    and a.get("visible") is False
+                    and a.get("keyVisible") is False
                 ):
                     require(
-                        b[k] == 0 or a[k] == b[k] or abs(b[k] - a[k]) <= 0.0001,
+                        same_value(a[k], b[k])
+                        or (
+                            type(a[k]) in (int, float)
+                            and type(b[k]) in (int, float)
+                            and within_tolerance(a[k],b[k],0.0001)
+                        ),
                         "Hidden silk changed unexpectedly",
                     )
                     if b[k] != a[k]:
                         deltas["hiddenOrigin"] += 1
                     continue
                 if scope == "layerInventory[]" and k == "inactiveColor" and initial:
-                    if a[k] != b[k]:
+                    if not same_value(a[k], b[k]):
+                        require(
+                            known_color_default(a.get("id"), a[k], b[k]), "Unexpected layer color change"
+                        )
                         deltas["inactiveColor"] += 1
                     continue
                 q(a[k], b[k], (scope + "." + k).lstrip("."))
@@ -116,7 +141,7 @@ def geometry_compare(before, after, *, initial=False):
             ):
                 eps = 0.000051
             require(
-                abs(a - b) <= eps, "Changed geometry " + scope + " " + str(a)[:28] + " / " + str(b)[:28]
+                within_tolerance(a,b,eps), "Changed geometry " + scope + " " + str(a)[:28] + " / " + str(b)[:28]
             )
             deltas[scope] += 1
         elif (

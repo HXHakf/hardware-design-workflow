@@ -117,12 +117,9 @@ def verified_exports(args):
 
     setup()
     from desktop_online import read_json
-    from fab_preflight import (
-        evaluate,  # Require CAM dependencies before asking the editor for exports.
-    )
+    import fab_preflight  # noqa: F401  Check CAM dependencies before contacting the editor.
     from preview import make_preview
 
-    require(callable(evaluate), "Missing CAM checker")
     from official_board import same_snapshot
 
     out = args.out
@@ -131,6 +128,7 @@ def verified_exports(args):
     with bound(args.design, out, roster=args.roster) as (editor, target, plan):
         editor = _reader_for_checks(editor)
         info = inventory(editor, out)
+        require((out / "board.json").is_file(), "Manufacturing checks require a board outline")
         board = load(out / "board.json")
         original = (out / "source.body").read_bytes().decode("utf-8")
         require(info["hash"] == body_hash(original) == args.source_sha256, "Unexpected board revision")

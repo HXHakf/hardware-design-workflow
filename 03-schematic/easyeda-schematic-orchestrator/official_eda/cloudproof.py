@@ -57,8 +57,7 @@ def compare_placed(before, after, snapshot, *, sheet_history=False):
         def ordered(records):
             r = sorted(records, key=lambda p: (p[0]["type"], p[0]["id"]))
             require(
-                len(set((h["type"], h["id"]) for h, v in r)) == len(r)
-                and sorted(h["ticket"] for h, v in r) == list(range(1, len(r) + 1)),
+                sorted(h["ticket"] for h, v in r) == list(range(1, len(r) + 1)),
                 "Invalid page record index",
             )
             return r

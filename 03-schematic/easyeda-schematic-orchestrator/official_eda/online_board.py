@@ -122,7 +122,6 @@ def bound(
             "Missing PCB write decision",
         )
     setup()
-    out.mkdir(mode=0o700, parents=True, exist_ok=False)
     c, approval, plan = approved(design)
     if expected_contract is not None:
         require(digest(c) == expected_contract, "Design changed during handoff")
@@ -138,6 +137,7 @@ def bound(
     with target_lock(baseline):
         ad = OfficialSchematic(mode="online", evidence=out / "cli")
         ad.bind_reviewed_target(c, approval, evidence_root=design)
+        out.mkdir(mode=0o700, parents=True, exist_ok=False)
         editor = None
         try:
             if session:
@@ -692,6 +692,9 @@ def dispatch(args, ap):
         with bound(args.design, args.out, roster=args.roster) as (e, t, plan):
             data = inventory(e, args.out)
             if args.enet:
+                if data["counts"]["outline"] == 0:
+                    dump(args.out / "parity.json", dict(status="not_checked", pairs=0, reason="missing_outline"))
+                    raise OfficialError("PCB has no outline. Saved its inventory only. Pin parity is not checked.")
                 rc = compare_board(load(args.out / "board.json"), args.enet.read_bytes())
                 dump(args.out / "parity.json", rc)
                 require(rc["status"] == "match" and not rc.get("issues"), "PCB physical pin nets differ")
