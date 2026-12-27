@@ -26,6 +26,7 @@ def wants_visible():
 # Never switch away from a tab whose current content is not the approved saved content.
 CLEAN = """
 async function checkDrawing(c,t) {
+ if (c?.needsReview) throw Error("Previous write failed. Preserve this drawing and reconcile it first.");
  const ctrl=eda.dmt_EditorControl, tree=await ctrl.getSplitScreenTree();
  const doc=await eda.dmt_SelectControl.getCurrentDocumentInfo();
  const p=await eda.dmt_Project.getCurrentProjectInfo();
@@ -99,6 +100,7 @@ return {tab:c.tab,account:c.account,schematicUuid,boardUuid:t.boardUuid,projectU
 def guard_batch(source, *, visible=True):
     expected = "true" if visible else "false"
     return (
+        'if(defaultClaim.needsReview) throw Error("Uncertain previous write: inspect the saved state first.");\n'
         "if(defaultClaim.drawing!=="
         + expected
         + """ || defaultClaim.running!==false ||
@@ -106,6 +108,7 @@ def guard_batch(source, *, visible=True):
  throw Error("Visible drawing was edited outside this batch. Pausing before write.");
 await current();
 defaultClaim.running=true;
+try {
 const batchResult=await (async()=>{
 """
         + source
@@ -114,8 +117,13 @@ const batchResult=await (async()=>{
 if(batchResult==null || batchResult===false) throw Error("Missing visible batch result");
 await current();
 defaultClaim.expectedBody=await currentSourceBody();
-defaultClaim.running=false;
 return batchResult;
+} catch (error) {
+  defaultClaim.needsReview=true;
+  throw error;
+} finally {
+  defaultClaim.running=false;
+}
 """
     )
 
@@ -246,8 +254,9 @@ def promote(page):
                 page.invoke(REGISTER, label="register-drawing")["result"] is True,
                 "Missing drawing registration",
             )
-            _write_receipt(path, rec)
         require(body_hash(page.source_body()) == baseline, "可见图页与独立回读的正文不同，暂停写入")
+        if fresh:
+            _write_receipt(path, rec)
         client._record(
             "drawing-window",
             dict(

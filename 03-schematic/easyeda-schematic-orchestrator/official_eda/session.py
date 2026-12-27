@@ -171,6 +171,7 @@ class LCEDA:
         self._personal_contexts = {}
         self._desktop_guard = False
         self._desktop_owner = None
+        self._desktop_lost = False
 
     def keep_desktop(self):
         from .desktop import ensure_visible, mac_owner
@@ -247,6 +248,7 @@ return JSON.stringify(observed).replace(/[^\x00-\x7f]/g, c =>
         return probe
 
     def sessions(self):
+        require(self._same_desktop(), "Desktop was replaced; no session request sent")
         value = self._request(["session", "list"], timeout=15, label="session-list")
         require(isinstance(value, list) and all(isinstance(row, dict) for row in value),
                 "Missing official session inventory")
@@ -276,12 +278,12 @@ return JSON.stringify(observed).replace(/[^\x00-\x7f]/g, c =>
         session, render = value.get("sessionId"), value.get("renderId")
         require(isinstance(session, str) and session.strip() and session not in existing
                 and session not in self._owned and value.get("headless") is True
-                and type(render) is int, "A fresh hidden session and renderer are required")
+                and type(render) is int, "A fresh hidden session and renderer are required. Unverified windows are left open")
         require(_path(value.get("path")) == path, "Official open returned a different project path")
         row = self.session(session)
         require(row.get("origin") == "cli" and row.get("headless") is True
                 and type(row.get("renderId")) is int and row["renderId"] == render
-                and _path(row.get("path")) == path, "Hidden renderer or ownership differs from opening receipt")
+                and _path(row.get("path")) == path, "Hidden renderer or ownership differs from opening receipt. Window left open")
         self._owned[session] = path
         self._owned_renderers[session] = render
         return session
@@ -384,24 +386,49 @@ return {projectUuid:t.projectUuid, documentUuid:t.documentUuid, tab, pane:start.
         self._owned.pop(session, None)
         self._owned_renderers.pop(session, None)
 
+    def _same_desktop(self):
+        """Do not even ask the CLI to list windows after the original app exited."""
+        if self._desktop_lost:
+            return False
+        if not self._desktop_guard or self._desktop_owner is None:
+            return True
+        from .desktop import mac_owner
+        try:
+            current = mac_owner(self.executable)
+            if self._desktop_owner and current and self._desktop_owner.intersection(current):
+                return True
+        except (OSError, ValueError, subprocess.SubprocessError):
+            current = None
+        # Session and renderer numbers can be recycled by a new process. Disown them permanently.
+        self._desktop_lost = True
+        self._desktop_guard = False
+        self._owned.clear()
+        self._owned_renderers.clear()
+        self._personal_contexts.clear()
+        getattr(self, "_drawing_views", {}).clear()
+        self._record("desktop-owner-changed", {"action": "preserve", "restored": False})
+        require(self._desktop_owner and current is not None, "无法核对桌面进程，未关闭窗口或重启应用")
+        return False
+
     def close_remaining(self):
+        if not self._same_desktop():
+            return
         failures = []
         for session in tuple(self._owned):
             try:
                 self.close_owned(session)
             except (OfficialError, OSError) as error:
                 failures.append(f"{session}: {error}")
-        if self._desktop_guard:
-            from .desktop import ensure_visible, mac_owner
-            self._desktop_guard = False
+                if self._desktop_lost:
+                    break
+        if self._desktop_guard and self._same_desktop():
+            from .desktop import ensure_visible
             try:
-                owner = self._desktop_owner
-                if owner is None or (owner and owner.intersection(mac_owner(self.executable))):
-                    ensure_visible(self)
-                elif not owner:
-                    failures.append("无法核对桌面进程，未重启应用")
+                ensure_visible(self)
             except (ValueError, OSError, subprocess.SubprocessError) as error:
                 failures.append("桌面窗口复核未完成: " + str(error))
+            finally:
+                self._desktop_guard = False
         require(not failures, "EDA session cleanup failed: " + "; ".join(failures))
 
     def close_owned(self, session):
@@ -409,6 +436,7 @@ return {projectUuid:t.projectUuid, documentUuid:t.documentUuid, tab, pane:start.
         row = self.session(session)
         require(row.get("origin") == "cli" and row.get("headless") is True and
                 _path(row.get("path")) == self._owned[session], "Hidden session ownership no longer matches")
+        require(self._same_desktop(), "Desktop was replaced; leaving the session open")
         value = self._request(["session", "close", "--session", session, "--destroy", "true"], label="close-hidden")
         require(value.get("sessionId") == session and value.get("status") == "closed",
                 "Missing verified close for owned session")

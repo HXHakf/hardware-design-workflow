@@ -60,6 +60,11 @@ async function handle(a){
  const w=windows[a.id]||makeWindow(a.id);
  if(a.replaceSheet){board.schematic.page[0].uuid="f".repeat(32);return true;}
  if(a.switchUser){w.ctx.eda.sys_Environment.getUserInfo=async()=>({uuid:"other-account"});return true;}
+ if(a.replaceStorage){storage[q]="other PCB version";return true;}
+ if(a.readClaim){
+   const c=Object.entries(w.ctx).find(([k])=>k.startsWith("easyedaDefault_"))[1];
+   return {running:c.running,needsReview:c.needsReview};
+ }
  if(a.change){w.body+="user";return true;}
  if(a.inspect)return {writes:w.writes,unloads:w.unloads,body:w.body};
  if(a.reset){w.ctx={eda:w.ctx.eda};return true;}
@@ -234,6 +239,31 @@ class VisibleDrawing(unittest.TestCase):
         with patch.object(self.c, "sessions", side_effect=drift), self.assertRaises(OfficialError):
             self.draw(page)
         self.assertEqual(self.b.call(page.target.session, inspect=True)["writes"], 0)
+
+    def test_changed_drawing_before_promotion_writes_no_receipt(self):
+        page = self.read()
+        self.b.call(page.target.session, replaceStorage=True)
+        with self.assertRaises(OfficialError):
+            page.authorize_checked()
+        self.assertFalse(page.writable)
+        self.assertEqual(list(Path(os.environ["ESO_LOCK_DIR"]).glob("drawing-*.json")), [])
+
+    def test_failed_batch_clears_running_flag_but_requires_review(self):
+        page = self.read()
+        page.authorize_checked()
+        sid = page.target.session
+        with self.assertRaises(OfficialError):
+            page.invoke('await eda.testDraw();throw Error("synthetic partial batch");', mutation=True)
+        self.assertEqual(self.b.call(sid, readClaim=True), dict(running=False, needsReview=True))
+        with self.assertRaises(OfficialError):
+            page.save()
+        self.c.close_remaining()
+        self.new_client()
+        reader = self.read()
+        with self.assertRaisesRegex(OfficialError, "Previous write failed"):
+            reader.authorize_checked()
+        self.assertEqual(self.b.call(sid, inspect=True)["writes"], 1)
+        self.assertEqual(self.b.call(sid, inspect=True)["unloads"], 0)
 
     def test_schematic_then_board_reuse_visible_renderer_and_independent_reload(self):
         self.assertTrue(wants_visible())

@@ -101,6 +101,18 @@ class Desktop(unittest.TestCase):
         self.client.close_remaining()
         self.assertEqual(self.actions, [])
 
+    def test_replaced_desktop_cannot_close_a_recycled_hidden_session(self):
+        self.client.keep_desktop()
+        session=self.client.open_hidden()
+        self.owner.return_value={"different-process"}
+        with patch.object(self.client,"_request") as command:
+            self.client.close_remaining()
+            self.client.close_remaining()
+            command.assert_not_called()
+        self.assertNotIn(session,self.client._owned)
+        self.assertNotIn(session,self.client._owned_renderers)
+        self.assertEqual(self.rows[-1]["status"],"alive")
+
     def test_existing_window_unresponsive_never_duplicated(self):
         self.ready = False
         with self.assertRaises(OfficialError):

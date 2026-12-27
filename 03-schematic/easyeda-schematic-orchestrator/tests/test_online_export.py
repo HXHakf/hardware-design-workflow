@@ -1,0 +1,148 @@
+"""A failed preflight must preserve evidence and never publish a partial preview."""
+
+import json
+import tempfile
+from contextlib import contextmanager
+from pathlib import Path
+from string import Template
+from types import SimpleNamespace
+from unittest import TestCase
+from unittest.mock import Mock, patch
+
+from eso.core import dump, load
+from official_eda import online_board as ob, online_preview
+from official_eda.pcb_persistence import geometry_compare
+from official_eda.session import OfficialError
+
+
+class ExportFailure(TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.raw = self.root / "raw"
+        self.raw.mkdir()
+        self.destination = self.root / "preview"
+        assets = ob.resolve_pcb_skill() / "assets"
+        review = Template((assets / "fab-review.html").read_text(encoding="utf-8")).substitute(
+            data=json.dumps({"project": "synthetic private label"}),
+            styles="",
+            masks="",
+            artwork="",
+            script=(assets / "js/fab-review.js").read_text(encoding="utf-8"),
+        )
+        (self.raw / "manufacturing.html").write_text(review, encoding="utf-8")
+        (self.raw / "layout.html").write_text("layout", encoding="utf-8")
+        dump(self.raw / "drc.json", dict(context=dict(sessionId="hidden", mode="online")))
+
+    def test_real_current_template_and_retry_after_interrupted_last_file(self):
+        before = {p.name: p.read_bytes() for p in self.raw.iterdir()}
+        with patch.object(online_preview, "dump", side_effect=OSError("simulated disk full")):
+            with self.assertRaisesRegex(OSError, "disk full"):
+                online_preview.export_preview(self.raw, self.destination)
+        self.assertFalse(self.destination.exists())
+        self.assertEqual(list(self.root.iterdir()), [self.raw])
+        self.assertEqual(before, {p.name: p.read_bytes() for p in self.raw.iterdir()})
+        online_preview.main([str(self.raw), str(self.destination)])
+        self.assertEqual({p.name for p in self.destination.iterdir()}, set(before))
+        self.assertEqual(load(self.destination / "drc.json"), {"context": {"mode": "online"}})
+        self.assertNotIn(
+            "synthetic private label",
+            (self.destination / "manufacturing.html").read_text(encoding="utf-8"),
+        )
+        with self.assertRaises(OfficialError):
+            online_preview.export_preview(self.raw, self.destination)
+
+    def test_marked_page_does_not_depend_on_drill_expression_spelling(self):
+        html = (self.raw / "manufacturing.html").read_text(encoding="utf-8")
+        self.assertIn('name="easyeda-fab-review"', html)
+        modified = html.replace("drills.round + drills.slots", "drills.slots + drills.round")
+        self.assertEqual(online_preview.revision_page(modified), modified)
+        with self.assertRaises(OfficialError):
+            online_preview.revision_page(modified.replace('content="2"', 'content="3"'))
+
+    def test_two_digest_historical_template_retains_native_revision_and_hole_count(self):
+        historical = """<h1>制造文件审阅</h1><input id="mirror" disabled>镜像底面<
+        const revision = summary.localBoardContentSha256 ?? summary.semanticSha256;
+        el('revision').textContent = 'PCB 版次 ' + (revision ? revision.slice(0, 12) : '未提供');
+        el('revision').title = revision || '';
+        const count = data.counts[ext];"""
+        migrated = online_preview.revision_page(historical)
+        self.assertIn("summary.editorSourceBodySha256 || summary.localBoardContentSha256", migrated)
+        self.assertIn('id="mirror" checked disabled', migrated)
+        self.assertIn("drillCounts.round + drillCounts.slots", migrated)
+        with self.assertRaises(OfficialError):
+            online_preview.revision_page(historical + historical)
+        with self.assertRaises(OfficialError):
+            online_preview.revision_page(historical.replace("const revision", "const unknown"))
+
+    def test_concurrent_output_is_preserved(self):
+        def other_writer(path, value):
+            self.destination.mkdir()
+            (self.destination / "new-work").write_text("independent", encoding="utf-8")
+            dump(path, value)
+
+        with patch.object(online_preview, "dump", side_effect=other_writer):
+            with self.assertRaises(OfficialError):
+                online_preview.export_preview(self.raw, self.destination)
+        self.assertEqual([p.name for p in self.destination.iterdir()], ["new-work"])
+
+    def test_invalid_design_never_claims_the_output_directory(self):
+        with (
+            patch.object(ob, "setup"),
+            patch.object(ob, "approved", side_effect=OfficialError("not approved")),
+        ):
+            with self.assertRaisesRegex(OfficialError, "not approved"):
+                with ob.bound(self.raw, self.destination):
+                    self.fail("unapproved design")
+        self.assertFalse(self.destination.exists())
+
+    def test_empty_inventory_cannot_claim_pin_parity(self):
+        @contextmanager
+        def bound(design, out, **kwargs):
+            out.mkdir()
+            yield Mock(), {}, {}
+
+        args = SimpleNamespace(
+            action="inventory",
+            design=self.raw,
+            out=self.destination,
+            roster=None,
+            enet=self.raw / "drc.json",
+        )
+        with (
+            patch.object(ob, "bound", bound),
+            patch.object(ob, "inventory", return_value={"counts": {"outline": 0}}),
+        ):
+            with self.assertRaisesRegex(OfficialError, "outline"):
+                ob.dispatch(args, Mock())
+        report = load(self.destination / "parity.json")
+        self.assertEqual((report["status"], report["pairs"]), ("not_checked", 0))
+
+
+class NativeDefaults(TestCase):
+    def test_inactive_color_changes_are_specific_to_verified_native_layers(self):
+        def layer(n, color):
+            return dict(layerInventory=[dict(id=n, inactiveColor=color)])
+
+        for layer_id, old, current in [(19, "#386d7d", "#39503f"), (24, "#a.492f", "#0a492f")]:
+            geometry_compare(layer(layer_id, old), layer(layer_id, current), initial=True)
+            for n, new in [(layer_id, "other"), (2, current)]:
+                with self.assertRaises(OfficialError):
+                    geometry_compare(layer(n, old), layer(n, new), initial=True)
+            with self.assertRaises(OfficialError):
+                geometry_compare(layer(layer_id, old), layer(layer_id, current))
+
+    def test_silk_cannot_jump_to_zero_or_disguise_unknown_visibility(self):
+        def silk(x):
+            return dict(silk=[dict(visible=False, keyVisible=False, X=x, Y=0)])
+
+        geometry_compare(silk(0.00004), silk(0))
+        for origin in (0, 40, 100, 400, -100):
+            with self.subTest(origin=origin):
+                geometry_compare(silk(origin),silk(origin+0.0001))
+                with self.assertRaises(OfficialError):
+                    geometry_compare(silk(origin),silk(origin+0.0001001))
+        for original in (420, True):
+            with self.assertRaises(OfficialError):
+                geometry_compare(silk(original), silk(0))
