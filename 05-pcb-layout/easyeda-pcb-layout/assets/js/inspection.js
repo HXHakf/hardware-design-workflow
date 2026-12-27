@@ -79,7 +79,9 @@
       const x0 = Math.min(...xs)-pad.radius, y0 = Math.min(...ys)-pad.radius;
       const x1 = Math.max(...xs)+pad.radius, y1 = Math.max(...ys)+pad.radius;
       for (const obj of objects) {
-        if ((pad.net && pad.net === obj.net) ||
+        // Two missing names give no evidence of either a common or a different net.
+        const known = [pad.net, obj.net].every(n => typeof n === 'string' && n.trim() !== '');
+        if ((known && pad.net === obj.net) ||
             (pad.layer !== 12 && obj.layer !== 12 && pad.layer !== obj.layer)) continue;
         const custom = data.landing.spacingOverrides;
         const nativeOnly = custom.includes('*') || custom.includes(pad.net) || custom.includes(obj.net);
@@ -90,10 +92,13 @@
         if (distance > 1e-8 && distance+1e-8 >= clearance) continue;
         const contact = distance <= 1e-8;
         const detail = contact ? '接触' : '净距 '+distance.toFixed(3)+' mil，小于 '+clearance+' mil';
-        issues.push({id:'landing:'+item.ref+':'+pad.pin+':'+obj.id, rule:'landing-copper',
-          severity:contact?'P0':'P1', check:'异网铜间距', refs:[item.ref],
-          msg:item.ref+'.'+pad.pin+' ('+(pad.net || 'NC')+') 与 '+(obj.net || 'NC')+' 异网铜'+detail+'。',
-          fix:'调整摆位或核对原走线，再检查铜间距。', obstacle:obj,
+        const pair = item.ref+'.'+pad.pin;
+        issues.push({id:'landing:'+pair+':'+obj.id, rule:known?'landing-copper':'landing-network',
+          severity:known && contact?'P0':'P1', check:known?'异网铜间距':'网络归属', refs:[item.ref],
+          msg:known ? pair+' ('+pad.net+') 与 '+obj.net+' 异网铜'+detail+'。' :
+            pair+' 与铜图元 '+(obj.id || '')+' '+detail+'，网络归属待核。',
+          fix:known ? '调整摆位或核对原走线，再检查铜间距。' : '结合原生网表核对焊盘与铜图元的实际网络。',
+          obstacle:obj,
           marker:[(x0+x1)/2,(y0+y1)/2], layer:pad.layer === 12 ? obj.layer : pad.layer});
       }
     }
@@ -162,8 +167,8 @@
       el('cam-silk-state').textContent = same ? status[data.silkGraphicsStatus] :
         '试排已改变，写回并重新导出后可核对新摆位的制造图。';
     }
-    const conflicts = app.ev?.issues.some(i => i.rule === 'landing-copper');
-    el('inspection-status').textContent = !same && conflicts ? '红圈标出与原有铜冲突的焊盘。移动后须重新做原生 DRC。' :
+    const conflicts = app.ev?.issues.some(i => i.obstacle);
+    el('inspection-status').textContent = !same && conflicts ? '红圈标出需复核的焊盘。移动后须重新做原生 DRC。' :
       !same ? '试排已改变布局，恢复原布局后可查看快照标记。' :
       app.view !== '2d' ? '实际走线和检查标记显示在 2D 页。' : '';
     el('copper-net').disabled = !visible;
