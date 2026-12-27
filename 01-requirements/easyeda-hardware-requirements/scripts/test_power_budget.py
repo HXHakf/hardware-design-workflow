@@ -38,8 +38,10 @@ class TimingTests(unittest.TestCase):
             self.assertAlmostEqual(result["avg_current_uA"], 4000)
 
     def test_text_identifies_only_windows_that_cross_the_period(self):
-        for start, expected in ((500, False), (990, False), (995, True)):
-            cfg = dict(self.cfg, events=[dict(self.a, starts_ms=[start])])
+        for period, start, expected in ((1, 500, False), (1, 990, False), (1, 995, True),
+                                        (1.001, 991, False), (1.001, 992, True),
+                                        (1.001, 991.0001, True)):
+            cfg = dict(self.cfg, period_s=period, events=[dict(self.a, starts_ms=[start])])
             text = render(cfg, compute(cfg))
             self.assertEqual("跨周期连续" in text, expected)
             self.assertIn(f"[{start}, {start + 10}) ms", text)
