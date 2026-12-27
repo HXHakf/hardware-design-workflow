@@ -227,9 +227,9 @@ def render(cfg, res):
     label = "可能并发上界" if p["untimed"] else "时序峰值包络"
     window = p["window_ms"]
     when = f" [{window[0]:g}, {window[1]:g}) ms" if window else ""
-    out.append(f"{label}{when}「{p['event']}」负载增量 {p['load_peak_mA']:.1f} mA，电池侧 {p['battery_peak_mA']:.1f} mA")
     if window and window[1] > cfg["period_s"] * 1000:
         when += "（跨周期连续）"
+    out.append(f"{label}{when}「{p['event']}」负载增量 {p['load_peak_mA']:.1f} mA，电池侧 {p['battery_peak_mA']:.1f} mA")
     verdict = "待核实，缺 " + ", ".join(p["missing"]) if p["missing"] else ("估算满足" if p["ok"] else "估算不满足")
     out.append(f"  {p['eol_voltage_V']:.2f} V − {p['battery_peak_mA']/1000:.4f} A × {p['series_resistance_ohm']:.2f} Ω = {p['voltage_at_peak_V']:.2f} V"
                f"  (要求 ≥ {p['min_required_V']:.2f} V) → {verdict}")

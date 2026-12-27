@@ -333,8 +333,8 @@
       try {
         const candidate = LP.easyeda.candidate(this);
         this.download(`${this.slug()}-placement.json`, JSON.stringify(candidate, null, 2), 'application/json');
-        if (this.ev.issues.some(i => i.rule === 'landing-copper' || i.rule === 'pad-distance'))
-          this.toast('已导出试排草稿。写回前请处理异网铜冲突或已指定的焊盘距离。', 'warn');
+        if (this.ev.issues.some(i => i.obstacle || i.rule === 'pad-distance'))
+          this.toast('已导出试排草稿。写回前请复核标记的网络归属与焊盘间距。', 'warn');
         else if (candidate.sourceOverhangs?.length)
           this.toast('候选保留源板外伸位号：'+candidate.sourceOverhangs.join('、'),'warn');
       } catch (err) {

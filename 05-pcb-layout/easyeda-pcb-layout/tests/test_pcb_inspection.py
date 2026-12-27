@@ -1,5 +1,7 @@
 from copy import deepcopy
 import json
+import shutil
+import subprocess
 from pathlib import Path
 import sys
 import tempfile
@@ -27,6 +29,35 @@ class InspectionTests(unittest.TestCase):
                       "objs": [self.pad["primitiveId"]], "x": self.pad["x"] + 0.03, "y": self.pad["y"]}
         self.report = {"passed": False, "total": 1, "violations": [self.issue], "counts": {"Connection Error": 1},
                        "nativeResult": {"passed": False}, "binding": {"pcbUuid": self.board["capture"]["documentUuid"]}}
+
+    @unittest.skipUnless(shutil.which("node"), "Node required for offline preview checks")
+    def test_contact_geometry_without_a_net_name_is_not_a_confirmed_short(self):
+        probe = """
+const check = require('node:assert/strict');
+for (const module of ['geometry','model','inspection']) require('./'+module+'.js');
+const part = {ref:'J1',sourcePose:{x:1,y:0},placed:{x:0,y:0,rot:0,side:'top'}};
+const project = {source:'sample',easyeda:{originMil:{x:0,y:0}},parts:[part]};
+const pad = {layer:1,pin:'2',radius:3,points:[[0,0]]};
+const line = {layer:1,id:'T',radius:1,points:[[-5,0],[5,0]],bounds:[-6,-1,6,1],clearance:[0,0]};
+const landing = {objects:[line],pads:{J1:[pad]},unresolved:[],spacingOverrides:[]};
+function inspect(a,b) {
+  pad.net=a; line.net=b;
+  return LP.inspection.landingIssues(project,{source:'sample',landing});
+}
+check.equal(inspect('SDA','SDA').length,0);
+check.equal(inspect('SDA','SCL')[0].severity,'P0');
+for (const [a,b] of [['',''],['SDA',''],['','SCL'],[' ',null]]) {
+  const [issue] = inspect(a,b);
+  check.equal(issue.severity,'P1');
+  check.equal(issue.rule,'landing-network');
+  check.match(issue.msg,/网络归属待核/);
+  check.doesNotMatch(issue.msg,/异网/);
+  check.deepEqual(issue.marker,[0,0]);
+}
+line.layer=2;
+check.equal(inspect('','').length,0);
+"""
+        subprocess.run(["node", "-e", probe], cwd=SKILL/"assets/js", check=True, timeout=15)
 
     def test_outer_copper_requires_observed_geometry_with_unique_ids(self):
         line = dict(primitiveId="L1", net="VDD", layer=2, lineWidth=8, startX=1, startY=-2, endX=3, endY=-4)

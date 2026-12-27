@@ -37,6 +37,13 @@ class TimingTests(unittest.TestCase):
             self.assertAlmostEqual(peak["bulk_cap_needed_uF"], 400*10/0.3)
             self.assertAlmostEqual(result["avg_current_uA"], 4000)
 
+    def test_text_identifies_only_windows_that_cross_the_period(self):
+        for start, expected in ((500, False), (990, False), (995, True)):
+            cfg = dict(self.cfg, events=[dict(self.a, starts_ms=[start])])
+            text = render(cfg, compute(cfg))
+            self.assertEqual("跨周期连续" in text, expected)
+            self.assertIn(f"[{start}, {start + 10}) ms", text)
+
     def test_peak_wrap_does_not_double_count_or_join_across_a_gap(self):
         pulse = dict(self.a, current_mA=400, starts_ms=[995])
         full = dict(self.b, current_mA=10, duration_ms=1000, starts_ms=[300])
