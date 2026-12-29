@@ -47,6 +47,8 @@ def copper_stack(board):
             "物理铜层和已启用层不一致，请保存重开核实")
     order = sorted(copper, key=lambda r: r["zIndex"])
     require(order[0]["layerId"] == 1 and order[-1]["layerId"] == 2, "顶底层与物理层序不符")
+    for row, label in ((order[0], "TOP"), (order[-1], "BOTTOM")):
+        require(row.get("layerType", label) in (label, "SIGNAL"), "外层用途和物理叠层不一致")
     for r in order[1:-1]:
         require(r.get("layerType", rows[r["layerId"]]["type"]) == rows[r["layerId"]]["type"],
                 "内层类型和物理叠层不一致")

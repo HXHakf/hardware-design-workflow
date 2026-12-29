@@ -16,7 +16,7 @@ from gerbonara.layers import LayerStack
 from gerbonara.utils import MM
 
 from board_model import MIL
-from fab_silk import SilkLayer
+from fab_silk import SectionParser, SilkLayer
 from stackup import copper_stack, copper_id, stack_info, through_only
 from writeback import indexed, number, require
 
@@ -30,6 +30,32 @@ LAYER_NAMES = {
     'gto': 'TopSilkscreenLayer', 'gbo': 'BottomSilkscreenLayer', 'gtp': 'TopPasteMaskLayer',
     'gbp': 'BottomPasteMaskLayer', 'gko': 'BoardOutlineLayer',
 }
+
+
+def _parse_artwork(source, ext, inner):
+    if ext in ('gto', 'gbo'):
+        return SilkLayer.from_native(source)
+    if ext not in ('gtl', 'gbl') and not inner:
+        return GerberFile.from_string(source)
+    # Keep modal state intact. Solid pours use additional interpolation strokes that
+    # are not routed tracks. Never silently discard unclassified extra lines.
+    parsed = GerberFile()
+    parser = SectionParser(parsed)
+    parser.parse(source)
+    parsed.pour_objects = set()
+    start = None
+    for offset, name, safe in parser.markers:
+        if name == 'Copper Start':
+            require(safe and start is None, '无效的铺铜开始标记')
+            start = offset
+        elif name == 'Copper End':
+            require(safe and start is not None, '无效的铺铜结束标记')
+            parsed.pour_objects.update(range(start, offset))
+            start = None
+        elif start is not None:
+            require(False, '铺铜与其他图元分组重叠')
+    require(start is None, '缺少铺铜结束标记')
+    return parsed
 
 
 def native_layers(data, entries):
@@ -67,7 +93,7 @@ def native_layers(data, entries):
                     drills.append(parsed)
                 else:
                     require(source.rstrip().endswith('M02*'), f'{name} 缺少 Gerber 文件结束指令')
-                    parsed = SilkLayer.from_native(source) if ext in ('gto', 'gbo') else GerberFile.from_string(source)
+                    parsed = _parse_artwork(source, ext, inner)
                     if ext in LAYER_NAMES or inner:
                         require(ext not in layers, f'{ext} 有多个候选层')
                         expected = 'InnerLayer' + inner[1] if inner else LAYER_NAMES[ext]
@@ -326,9 +352,17 @@ def track_check(board, layers):
         p = mil_point(via['x'], via['y'])
         require(number(via["diameter"]) > number(via["holeDiameter"]) > 0, "无效的通孔外径或内径")
         vias.append((via['primitiveId'], feature(p, p, number(via['diameter']) * MIL)))
-    for layer_id, ext in zip(order, names):
-        if len(rows) > 2:
-            require(getattr(layers[ext], 'workflow_stack', None) == order,
+    for position, (layer_id, ext) in enumerate(zip(order, names), 1):
+        artwork = layers[ext]
+        attrs = artwork.file_attrs
+        face = {'gtl': 'Top', 'gbl': 'Bot'}.get(ext, 'Inr')
+        require(attrs.get('.FilePolarity', ('Positive',)) == ('Positive',),
+                f'{ext.upper()} 不是已支持的正片铜层')
+        if '.FileFunction' in attrs:
+            require(attrs['.FileFunction'][:3] == ('Copper', f'L{position}', face),
+                    f'{ext.upper()} X2 文件用途、层号或板面不符')
+        if len(rows) > 2 or hasattr(artwork, 'workflow_stack'):
+            require(getattr(artwork, 'workflow_stack', None) == order,
                     f'{ext.upper()} 缺少与本版一致的原生层序')
         boundaries = {p["primitiveId"] for p in board["copper"].get("pours", []) if p["layer"] == layer_id}
         materialized = {p.get("pourPrimitiveId") for p in board["copper"].get("poured", [])
@@ -352,17 +386,26 @@ def track_check(board, layers):
                     p = mil_point(pad['x'], pad['y'])
                     pads.append((f"{comp['designator']}.{pad['padNumber']}", feature(p, p)))
         actual, flashes, annuli = [], [], []
-        for obj in layers[ext].objects:
-            if isinstance(obj, Flash) and obj.polarity_dark:
+        for index, obj in enumerate(artwork.objects):
+            # Matching an earlier flash cannot establish that copper remains after clear exposures.
+            require(obj.polarity_dark, f'{ext.upper()} 有清除曝光，须核对叠加后的实际铜形')
+            if index in artwork.pour_objects:
+                require(boundaries, f'{ext.upper()} 存在未登记的铺铜图形')
+                continue
+            if isinstance(obj, Flash):
                 flash = obj.converted(MM)
+                require(not getattr(flash.aperture, 'hole_dia', None),
+                        f'{ext.upper()} 含带孔光圈，焊盘或通孔铜环需另核')
                 flashes.append(feature((flash.x, flash.y), (flash.x, flash.y)))
                 if isinstance(flash.aperture, CircleAperture):
                     p = (flash.x, flash.y)
                     annuli.append(feature(p, p, flash.aperture.equivalent_width(MM)))
-            if isinstance(obj, Line) and isinstance(obj.aperture, CircleAperture) and obj.polarity_dark:
+            if isinstance(obj, Line):
+                require(isinstance(obj.aperture, CircleAperture) and not obj.aperture.hole_dia,
+                        f'{ext.upper()} 线段光圈不是实心圆，需另核')
                 line = obj.converted(MM)
                 actual.append(feature(line.p1, line.p2, line.aperture.equivalent_width(MM)))
-        matched += compare_features(expected, actual, False, ext.upper()+' 直线')
+        matched += compare_features(expected, actual, True, ext.upper()+' 直线')
         pads_per_layer[ext] = compare_features(pads, flashes, False, ext.upper()+' 焊盘中心')
         vias_per_layer[ext] = compare_features(vias, annuli, False, ext.upper()+' 通孔铜环',
                                                rounded_mm=board.get("capture", {}).get("backend") == "lceda-pro")

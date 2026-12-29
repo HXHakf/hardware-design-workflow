@@ -113,7 +113,7 @@ def import_epro(path, pcb_title=None, *, data=None):
     devices = {d[1]: d for d in docs if d[0] == "DEVICE"}
     recs = pcb[3]
 
-    # 铜层顺序：顶层、内层（按 LAYER_PHYS 的 zIndex，没有就按 id）、底层
+    # 铜层顺序为顶层、按 LAYER_PHYS.zIndex 排列的内层、底层。层序缺测时停止转换。
     layer_info = {b["layerId"]: b for t, _, b in recs if t == "LAYER" and b.get("use")}
     phys = {}
     for t, i, b in recs:

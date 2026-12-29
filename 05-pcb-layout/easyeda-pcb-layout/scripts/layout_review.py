@@ -26,6 +26,12 @@ def _parts(board):
     return result
 
 
+def _polylines(board, *, silk):
+    """Only the two explicit silk layers are cosmetic. Preserve cutouts and unknown layers."""
+    return [p for p in board.get("otherPolylines", [])
+            if (type(p.get("layer")) is int and p["layer"] in (3, 4)) == silk]
+
+
 def layout_identity(board):
     """Bound target + geometry. A renderer change, silk edit or routing batch is not a new layout."""
     ctx = board["capture"]
@@ -39,8 +45,8 @@ def layout_identity(board):
     stack = [(r["id"], r["type"], r.get("name")) for r in copper_stack(board)]
     return {
         "target": fingerprint(target),
-        "board": fingerprint([board.get(k) for k in ("outline", "boardCutouts", "standalonePads",
-                                                       "otherPolylines", "canvasOrigin")]),
+        "board": fingerprint([board.get("outline"), board.get("boardCutouts"), board.get("standalonePads"),
+                              _polylines(board, silk=False), board.get("canvasOrigin")]),
         "stack": fingerprint([stack, board.get("stackup")]),
         "keepouts": fingerprint(board["copper"].get("regions")),
         "parts": _parts(board),
@@ -74,7 +80,8 @@ def compare(before, after):
     return dict(layoutChanged=a != b, changedRefs=moved,
                 changedFields=[k for k in changed(a, b) if k != "parts"],
                 changedCopperNets=copper, otherChangedNets=sorted(set(copper)-connected),
-                silkChanged=before.get("silk") != after.get("silk"),
+                silkChanged=(before.get("silk") != after.get("silk") or
+                             _polylines(before, silk=True) != _polylines(after, silk=True)),
                 scope="图元差异含拆线或重铺。需另核全板 DRC、实铜连通及装配。")
 
 
@@ -94,7 +101,7 @@ def question_for(evidence):
     return f"是否同意按布局 {evidence['layoutId'][:10]} 开始布线？"
 
 
-def check_routing_reply(decision, evidence, question=None):
+def check_routing_reply(decision, evidence, question=None, *, native=False):
     """The host checks the real exchange. Only an affirmative routing clause grants that scope."""
     check_decision_link(decision, evidence)
     require(decision["stage"] == "route", "只认本版布线决定")
@@ -103,17 +110,25 @@ def check_routing_reply(decision, evidence, question=None):
         require(question == question_for(evidence), "简答没有对应当前布局的原始布线问题")
         if reply in ("可以", "好", "好的", "是", "是的", "同意", "确认", "批准", "没问题", "yes", "ok"):
             return False  # The question never delegates automatic routing.
-    require(not _reply_is_unresolved(reply) and not re.search(
-        r"先别|禁止|不得|不要|不准|不能|不许|不可|暂缓|先看|等我|稍等|再议|以后|[只仅](?:能|可|要)?(?:做|出|看)?(?:方案|预览|草稿)|"
-        r"unless|except|do.?not|only.?preview", re.sub(r"(?:不要|不准|禁止|不能)(?:投板|下单|打样|付款|采购|发布)", "", reply)),
-        "原话有保留条件，请核对实际授权范围")
+    require(not _reply_is_unresolved(reply), "原话有保留条件，请核对实际授权范围")
     version = r"(?:(?:这|该|本|当前|此|这个|你推荐的)(?:一)?(?:版|版本|方案|布局|摆位)(?:的?布局|的?摆位)?)"
     action = re.compile(
         rf"(?:我|本人|现在|请|就|直接)*(?:(?:同意|确认|批准|允许|可以)(?:按(?:照)?)?{version}?|"
         rf"按(?:照)?{version}|{version}可以|开始|继续)(?:开始|继续|进行)?(?P<auto>自动)?"
         r"(?:逐段|手动)?(?:布线|走线)(?:吧|了|即可)?|approved(?:this)?(?P<english>auto)?routing")
-    matches = [m for part in re.split(r"[，,。；;！!]", reply) if (m := action.fullmatch(part))]
-    require(matches, "未明确同意按本版布线。仅选中布局不能作为布线授权")
+    # Match the whole exchange: an unrecognized condition cannot be silently discarded.
+    matches = []
+    for part in filter(None, re.split(r"[，,。；;！!]", reply)):
+        if match := action.fullmatch(part):
+            matches.append(match)
+        elif re.fullmatch(r"好(?:的)?|同意布局|布局(?:已确认|可以)|只到内部预检|自动布线另外讨论|"
+                          r"(?:先|暂时|暂)?(?:不允许|不要|禁止|不能|不准|不|别)(?:投板|下单|发布|打样|采购|付款|发印)", part):
+            continue
+        elif not native and re.fullmatch(r"(?:但)?(?:只限|仅限|限|仅用于|仅做)(?:离线测试|离线预览|离线|预览|仿真)", part):
+            continue
+        else:
+            raise ValueError("有未核实的布线条件或范围，请核对完整原话")
+    require(len(matches) == 1, "需明确同意按本版布线。仅选中布局不能作为布线授权")
     return any(m.group("auto") or m.group("english") for m in matches)
 
 
@@ -131,7 +146,7 @@ def verify_approval(board, path, *, auto=False, native=False):
             "布局、板框、工程目标、焊盘、叠层或预览已改变，重新展示变更后再布线")
     decision = record["decision"]
     require(isinstance(decision, dict) and decision.get("stage") == "route", "只认本版布线决定")
-    automatic = check_routing_reply(decision, expected["evidence"], record.get("question"))
+    automatic = check_routing_reply(decision, expected["evidence"], record.get("question"), native=native)
     if native:
         require(not decision["source"].lower().startswith(("test:", "fixture:", "rehearsal:"))
                 and not re.search(r"离线测试|只试|只做预览|模拟|演练|不写|不改|不落图|仅.*方案|offline.only",

@@ -126,6 +126,7 @@ def main():
     )
     r["reviewNeeded"] = bool(
         not clean
+        or route["score"] is None
         or r["groundPlane"]["level"] != "良好"
         or review
         or width["review_needed"]

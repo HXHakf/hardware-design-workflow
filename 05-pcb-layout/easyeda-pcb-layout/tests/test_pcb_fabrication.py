@@ -57,6 +57,8 @@ class FabTests(unittest.TestCase):
         shape = 'X0Y0D02*\nX127000Y0D01*\nX127000Y127000D03*'
         self.files = {f'{name}.{ext}': gerber(name, shape) for ext, name in
                       [('GTL','TopLayer'), ('GBL','BottomLayer'), ('GTS','TopSolderMaskLayer'), ('GBS','BottomSolderMaskLayer')]}
+        # Only the front side has a track. The plated pad spans both sides.
+        self.files['BottomLayer.GBL'] = gerber('BottomLayer', 'X127000Y127000D03*')
         self.files['Outline.GKO'] = gerber('BoardOutlineLayer',
             'X0Y0D02*\nX508000Y0D01*\nX508000Y254000D01*\nX0Y254000D01*\nX0Y0D01*')
         self.drill = b';TYPE=PLATED\nM48\nMETRIC,LZ,0000.00000\nT01C0.508\n%\nT01\nX1.27Y1.27\nM30\n'
@@ -114,6 +116,35 @@ class FabTests(unittest.TestCase):
         self.b['copper']['pours'] = [dict(primitiveId='p', layer=1)]
         self.b['copper']['poured'] = [dict(pourPrimitiveId='p', layer=1, pourFills=[{}])]
         self.assertIn('铜区缺失', str(self.inspect()['issues']))
+
+    def test_later_clear_exposure_cannot_pass_by_matching_an_earlier_flash(self):
+        b = self.b
+        b["copper"]["vias"] = [dict(primitiveId="via", x=100, y=50, holeDiameter=20, diameter=30, viaType=0)]
+        self.files["PTH.DRL"] = self.drill.replace(b"M30", b"X2.54Y1.27\nM30")
+        for key in ("TopLayer.GTL", "BottomLayer.GBL"):
+            self.files[key] = self.files[key].replace(
+                b"M02*", b"%ADD11C,0.762*%\nD11*\nX254000Y127000D03*\nM02*")
+        self.assertFalse(self.inspect()["issues"])
+        for key in ("TopLayer.GTL", "BottomLayer.GBL"):
+            erased = self.files[key].replace(b"M02*", b"%LPC*%\nX254000Y127000D03*\n%LPD*%\nM02*")
+            report = self.inspect(**{key: erased})
+            self.assertTrue(report["issues"])
+            self.assertNotIn("copper", report)
+            hollow = self.files[key].replace(b"C,0.762*", b"C,0.762X0.72*")
+            self.assertTrue(self.inspect(**{key: hollow})["issues"])
+
+    def test_copper_polarity_side_and_excess_tracks(self):
+        key = "BottomLayer.GBL"
+        artwork = self.files[key]
+        def with_attrs(fields):
+            return self.inspect(**{key: artwork.replace(b"%MOMM*%", b"%MOMM*%\n"+fields)})
+        self.assertFalse(with_attrs(b"%TF.FileFunction,Copper,L2,Bot*%\n%TF.FilePolarity,Positive*%")["issues"])
+        for attr in (b"%TF.FilePolarity,Negative*%", b"%TF.FileFunction,Copper,L31,Inr*%",
+                     b"%TF.FileFunction,Copper,L1,Bot*%", b"%TF.FileFunction,Legend,Bot*%"):
+            with self.subTest(attr=attr):
+                self.assertTrue(with_attrs(attr)["issues"])
+        extra = artwork.replace(b"M02*", b"X0Y0D02*\nX127000Y0D01*\nM02*")
+        self.assertTrue(self.inspect(**{key: extra})["issues"])
 
     def test_empty_present_mask_needs_evidence_and_no_pads_on_that_side(self):
         empty = gerber("BottomSolderMaskLayer", "")

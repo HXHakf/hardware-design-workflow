@@ -775,8 +775,12 @@ def analyze(pack, cons=None):
             return roles.get(l) == "gnd_plane"
         return (nL == 2 and l == 1) or (nL >= 4 and 0 < l < nL - 1)
     # Never turn a missing field, a fill outline or an unmeasured reference into zero fragmentation.
+    # Older epro_import board-packs stored bounding-box estimates as real measurements.
+    outline_only = pack.get("kind") == "board-pack" or str(pack.get("source")).startswith("epro_import ")
+
     def measured(p):
-        return (isinstance(p, dict) and p.get("status") not in ("unknown", "unverified")
+        return (not outline_only and isinstance(p, dict)
+                and ("status" not in p or p["status"] in ("measured", "verified"))
                 and type(p.get("layer")) is int and 0 <= p["layer"] < nL
                 and all(type(p.get(k)) in (float, int) and 0 <= p[k] <= 1 for k in ("gnd_frac", "frag")))
     measured_layers = [p for p in planes if measured(p) and plane_layer(p["layer"])]
@@ -810,13 +814,13 @@ def analyze(pack, cons=None):
     v = ctx.out
     cnt = lambda rules_, sevs=None: sum(1 for x in v if x["rule"] in rules_ and (sevs is None or x["sev"] in sevs))
     m = {}
-    def put(id_, value, frac, note=""):
+    def put(id_, value, frac, note="", *, missing=False, applicable=True):
         w = WEIGHTS[id_]
         frac = max(0.0, min(1.0, frac))
         m[id_] = {"name": NAMES[id_], "value": value, "weight": w, "deduct": round(w * frac, 1),
                   "level": "良好" if frac == 0 else ("警告" if frac < 0.75 else "不合格"), "note": note}
-        if value is None and not frac:
-            m[id_].update(level="不适用" if id_ == "VF-23" else "未验证", weight=0, deduct=0)
+        if not frac and (value is None or missing or not applicable):
+            m[id_].update(level="未验证" if applicable else "不适用", weight=0, deduct=0)
     n16, n17 = cnt({"RTG-01", "RTG-10"}), cnt({"RTG-02", "RTG-03", "RTG-04"})
     put("VF-16", n16, 0 if n16 == 0 else 0.4 + 0.12 * (n16 - 1))
     put("VF-17", n17, 0 if n17 == 0 else 0.4 + 0.2 * (n17 - 1))
@@ -837,18 +841,22 @@ def analyze(pack, cons=None):
     p90 = sorted(norm_tau)[int(0.9 * (len(norm_tau) - 1))] if norm_tau else None
     cmax = max(crit_tau) if crit_tau else None
     f22 = max(ramp(p90, 1.2, 1.4) if p90 else 0, ramp(cmax, 1.1, 1.2) if cmax else 0)
-    put("VF-22", {"p90": round(p90, 2) if p90 else None, "critical_max": round(cmax, 2) if cmax else None}, f22)
+    put("VF-22", {"p90": round(p90, 2) if p90 is not None else None,
+                  "critical_max": round(cmax, 2) if cmax is not None else None}, f22,
+        missing=p90 is None and cmax is None)
     if bundle_sd is not None:
         put("VF-23", round(bundle_sd, 3), ramp(bundle_sd, 0.02, 0.08), "束内间距标准差（mm）")
     else:
-        put("VF-23", None, 0, "约束里没有定义成束网络")
+        put("VF-23", None, 0, "没有可核对的成束网络", applicable=bool(ctx.cons.get("bundles")))
     worst_dir = max((a / t for a, t in against.values() if t > 0), default=None)
     n24 = cnt({"RTL-11"})
     f24 = max(ramp(worst_dir, 0.15, 0.35) if worst_dir is not None else 0, 0 if n24 == 0 else (0.5 if n24 <= 2 else 1.0))
     put("VF-24", {"against_max": round(worst_dir, 2) if worst_dir is not None else None, "rtl11": n24}, f24,
-        "" if layer_dir or nL == 2 else "约束里没有层主方向")
+        "" if layer_dir or nL == 2 else "约束里没有层主方向",
+        missing=worst_dir is None, applicable=bool(layer_dir) or nL == 2)
     put("VF-25", {"cv": round(cv, 2) if cv is not None else None, "overloaded_tiles": overload},
-        max(ramp(cv, 0.8, 1.6) if cv is not None else 0, 0.5 if overload else 0), "2.5 mm 瓦片走线占用率")
+        max(ramp(cv, 0.8, 1.6) if cv is not None else 0, 0.5 if overload else 0), "2.5 mm 瓦片走线占用率",
+        missing=cv is None)
     crit = [x for x in v if x.get("metric") == "VF-26" or x["rule"] in ("RTL-03", "RTL-06", "RTV-02", "RTW-01", "RTW-09")]
     p0 = any(x["sev"] == "P0" for x in crit)
     p1 = sum(1 for x in crit if x["sev"] == "P1")
@@ -859,16 +867,18 @@ def analyze(pack, cons=None):
         c = {s_: sum(1 for x in xs if x["sev"] == s_) for s_ in ("P0", "P1", "P2", "P3")}
         return c, (1.0 if c["P0"] else min(1.0, 0.5 * c["P1"] + 0.2 * c["P2"] + 0.05 * c["P3"]))
     c28, f28 = sev_frac(("RTD-",))
-    put("VF-28", {**c28, "pairs": len(pairs)}, f28, "" if pairs else "没有识别到差分对")
+    put("VF-28", {**c28, "pairs": len(pairs)}, f28, "" if pairs else "没有识别到差分对",
+        missing=not pairs, applicable=bool(pairs or ctx.cons.get("pairs")))
     c29, f29 = sev_frac(("RTP-",))
     put("VF-29", c29, f29)
     c30, f30 = sev_frac(("RTO-",), ("RTS-06",))
     put("VF-30", c30, f30)
     for x in v:
         x.setdefault("metric", METRIC_OF.get(x["rule"], "VF-26" if x in crit else None))
-    score = round(100 - 100.0 * sum(e["deduct"] for e in m.values()) / sum(e["weight"] for e in m.values()), 1)   # 按总权重归一化到 100
+    total = sum(e["weight"] for e in m.values())
+    score = round(100 - 100.0 * sum(e["deduct"] for e in m.values()) / total, 1) if total and stats["segs"] else None
     has_p0 = any(x["sev"] == "P0" for x in v)
-    grade = "存在 P0" if has_p0 else "几何参考分"
+    grade = "存在 P0" if has_p0 else "几何参考分" if score is not None else "无可评分线段"
     if incomplete:
         grade += " · 地平面未验证"
     v.sort(key=lambda x: (SEV_ORDER[x["sev"]], x["rule"], str(x.get("net"))))
@@ -1084,7 +1094,8 @@ def kicad_dru(cons):
 
 # ------------------------------------------------------------------ 报告
 def report_md(rep, title="布线质量报告"):
-    L = [f"# {title}", "", f"**得分 {rep['score']} / 100 · {rep['grade']}**", "",
+    score = rep['score'] if rep['score'] is not None else '—'
+    L = [f"# {title}", "", f"**得分 {score} / 100 · {rep['grade']}**", "",
          "| 编号 | 指标 | 值 | 等级 | 扣分 / 权重 | 说明 |", "|---|---|---|---|---|---|"]
     for k, e in rep["metrics"].items():
         val = e["value"] if not isinstance(e["value"], dict) else ", ".join(f"{a}={b}" for a, b in e["value"].items())

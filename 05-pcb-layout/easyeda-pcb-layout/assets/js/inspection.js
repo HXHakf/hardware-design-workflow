@@ -211,7 +211,8 @@
       const data = app.inspection;
       const valid = data && data.source === app.p.source;
       el('cam-silk').hidden = !valid || !data.silkGraphicsStatus;
-      el('inspection-panel').hidden = !valid || (data.known && !data.tracks.length && !data.skipped && !data.drc && !data.landing && !(data.stack?.layers.length > 2));
+      el('inspection-panel').hidden = !valid || (data.known && !data.tracks.length && !data.skipped &&
+        !data.throughVias?.length && !data.otherVias && !data.drc && !data.landing && !(data.stack?.layers.length > 2));
       inner = 0;
       el('native-drc').hidden = !valid || !data.drc;
       setTracks(app, []); findings = []; selected = null; zoomed = false;
