@@ -93,7 +93,7 @@ def board_editor(board, evidence=None, executable=None, *, writable=False, cloud
             else:
                 path_is_open = False
         if path and not path_is_open:
-            session = cli.open_hidden(path)
+            session = cli.open_hidden(path, mode=ctx["mode"])
         target = Target(session, ctx["mode"], ctx["projectUuid"], ctx["documentUuid"], "pcb",
                         path, ctx.get("branchUuid"), ctx.get("projectName"), ctx.get("publicDefaultToken"))
         editor = Editor(cli, target)

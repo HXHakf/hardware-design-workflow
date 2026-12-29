@@ -1,0 +1,203 @@
+"""Pure offline layout-decision and multilayer regressions. Never open an editor."""
+from copy import deepcopy
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+from types import SimpleNamespace
+
+SKILL = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(SKILL / "scripts"))
+from synthetic_route import routed_board
+from design_gate import req_route_report, template
+from engineering_inputs import build_inputs
+from epro_import import import_epro
+from inspection import track_view
+from layout_review import compare, preview_record, verify_approval, record
+import online_copper
+from route_lint import analyze, make_constraints
+from stackup import copper_stack, signal_layers, stack_info
+from writeback import copper_nets
+
+
+def board_with(inners=(15, 16)):
+    b = routed_board()
+    b["copperLayers"] = 2 + len(inners)
+    b["layerInventory"].extend({"id": k, "type": "SIGNAL", "layerStatus": 2} for k in sorted(inners))
+    b["stackup"] = dict(unit="mil", totalThickness=62.99, layers=[
+        dict(kind="copper", layerId=k, zIndex=i) for i, k in enumerate([1, *inners, 2])])
+    return b
+
+
+class LayoutReview(unittest.TestCase):
+    def setUp(self):
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.folder = Path(t.name)
+        self.b = board_with()
+        self.preview = self.folder / "layout.html"
+        self.preview.write_bytes(b"fixture view")
+        r = preview_record(self.b, self.preview.read_bytes())
+        self.basis = r["basis"]
+        (self.folder / "layout-review.json").write_text(json.dumps(r), encoding="utf-8")
+
+    def decision(self, quote="同意按这版布线"):
+        return record(self.folder, self.basis, "fixture:layout", quote)
+
+    def test_absent_or_preview_only_decisions_stop_before_open(self):
+        for q in ("布局可以，布线再看", "同意布局", "可以开始布线吗？", "等我同意后再布线", "先别布线",
+                  "同意按这版布线，但暂缓", "布局已定，布线还没同意", "只看布局"):
+            with self.subTest(q=q), self.assertRaises(ValueError):
+                self.decision(q)
+        with self.assertRaises(ValueError):
+            record(self.folder, "stale", "fixture:a", "同意按这版布线")
+        offline = self.decision("可以开始布线，仅用于离线测试")
+        for action in ("track", "track-delete", "via", "apply", "rebuild-pours", "pour"):
+            for path in (None, offline):
+                with patch.object(online_copper, "board_editor") as editor, self.assertRaises(ValueError):
+                    online_copper.execute(self.b, SimpleNamespace(action=action, layout_approval=path))
+                editor.assert_not_called()
+
+    def test_layout_approval_tracks_only_what_was_approved(self):
+        path = self.decision()
+        with self.assertRaises(ValueError):
+            verify_approval(self.b, path, auto=True)
+        b = deepcopy(self.b)
+        b["capture"].update(sessionId="reopened", sourceBodySha256="b"*64)
+        b["components"].reverse()
+        b["silk"].append({"Text": "revision B"})
+        b["copper"]["lines"][0]["lineWidth"] = 7
+        verify_approval(b, path)
+        delta = compare(self.b, b)
+        self.assertFalse(delta["layoutChanged"])
+        self.assertTrue(delta["silkChanged"])
+        self.assertEqual(delta["otherChangedNets"], ["SDA"])
+        for op in [
+            lambda q: q["components"][0].update(x=100, rotation=90),
+            lambda q: q["components"][0]["pads"][0].update(net="OTHER"),
+            lambda q: q["components"][0].update(footprint="new"),
+            lambda q: q["components"][0].update(layer=2),
+            lambda q: q.update(outline={"points": [[0, 0]]}),
+            lambda q: q.update(boardCutouts=[{"layer": 12}]),
+            lambda q: q["copper"].update(regions=[{"layer": 12}]),
+            lambda q: q["stackup"].update(totalThickness=35),
+            lambda q: q["capture"].update(branchUuid="other"),
+            lambda q: q["capture"].update(documentUuid="other"),
+            lambda q: q["capture"].update(projectUuid="other"),
+            lambda q: q.update(partial=["incomplete"]),
+        ]:
+            changed = deepcopy(b)
+            op(changed)
+            with self.subTest(change=op.__code__.co_firstlineno), self.assertRaises(ValueError):
+                verify_approval(changed, path)
+        self.preview.write_bytes(b"changed")
+        with self.assertRaises(ValueError):
+            verify_approval(self.b, path)
+
+    def test_explicit_auto_does_not_cover_other_boards(self):
+        path = self.decision("同意按这版自动布线")
+        verify_approval(self.b, path, auto=True)
+        with self.assertRaises(ValueError):
+            verify_approval(board_with((15, 16, 17, 18)), path, auto=True)
+
+    def test_only_exact_through_via_changes_are_allowed(self):
+        b = deepcopy(self.b)
+        via = dict(net="SDA", primitiveId="v", x=190, y=150, diameter=24, holeDiameter=12)
+        b["copper"]["vias"].append(dict(via, viaType=0))
+        online_copper.check_via_delta(self.b, b, via)
+        for patch_ in (dict(viaType=1), dict(designRuleBlindViaName="span"), dict(x=202), dict(net="wrong")):
+            b["copper"]["vias"] = [dict({**via, "viaType": 0}, **patch_)]
+            with self.assertRaises(ValueError):
+                online_copper.check_via_delta(self.b, b, via)
+
+
+class CopperOrder(unittest.TestCase):
+    def test_plane_fills_need_network_and_do_not_invent_a_boundary(self):
+        board = board_with()
+        board["layerInventory"][2]["type"] = "PLANE"
+        fill = dict(primitiveId="plane", layer=15, net="SCL", pourFills=[{"source": [0, 0]}])
+        board["copper"]["poured"] = [fill]
+        self.assertIn("SCL", copper_nets(board))
+        for changes in (dict(layer=16), dict(net=""), dict(net="foreign"), dict(pourFills=[])):
+            board["copper"]["poured"] = [{**fill, **changes}]
+            with self.assertRaises(ValueError):
+                copper_nets(board)
+
+    def test_nonmonotonic_ids_hidden_layers_and_planes(self):
+        b = board_with((18, 16, 17, 15))
+        b["layerInventory"][2]["type"] = "PLANE"
+        b["layerInventory"].append(dict(id=19, type="SIGNAL", layerStatus=0))
+        b["copper"]["lines"][0]["layer"] = 18
+        pack, _ = build_inputs(b)
+        self.assertEqual(pack["layers"], ["1", "18", "16", "17", "15", "2"])
+        self.assertEqual(pack["nets"][0]["segs"][0][0], 1)
+        self.assertEqual(signal_layers(b), {1, 2, 16, 17, 18})
+        self.assertEqual(track_view(b)["tracks"][0]["layer"], 18)
+        self.assertAlmostEqual(stack_info(b)["thicknessMm"], 62.99 * .0254)
+        b["layerInventory"][-2]["locked"] = True
+        self.assertNotIn(18, signal_layers(b))
+
+    def test_reject_incomplete_physical_copper(self):
+        for op in [lambda b: b.pop("stackup"), lambda b: b.update(copperLayers=2),
+                   lambda b: b["stackup"]["layers"][1].update(zIndex=0),
+                   lambda b: b["stackup"]["layers"][1].update(layerId=17),
+                   lambda b: b["stackup"]["layers"][1].update(layerType="PLANE"),
+                   lambda b: b["layerInventory"][2].update(layerStatus=0)]:
+            b = board_with()
+            op(b)
+            self.assertEqual(stack_info(b)["status"], "unverified")
+            with self.assertRaises(ValueError):
+                copper_stack(b)
+            with self.assertRaises(ValueError):
+                build_inputs(b)
+
+    def test_regenerating_layer_plan_is_not_board_conversion(self):
+        pack, _ = build_inputs(routed_board())
+        for n in (4, 6, 8, 10, 12, 32):
+            config = make_constraints(pack, n)
+            self.assertEqual(len({layer["name"] for layer in config["layers"]}), n)
+            with self.assertRaises(ValueError):
+                analyze(pack, config)
+        for n in (True, 0, 3, 34):
+            with self.assertRaises(ValueError):
+                make_constraints(pack, n)
+
+    def test_missing_ground_never_means_intact(self):
+        pack, _ = build_inputs(board_with())
+        def metric(p):
+            return analyze(p)["metrics"]["VF-21"]
+        self.assertEqual(metric(pack)["level"], "未验证")
+        for vals in ({}, {"frag": 0}, {"gnd_frac": 1}, {"gnd_frac": True, "frag": 0}):
+            pack["checks"] = dict(planes=[dict(layer=1, **vals)])
+            self.assertEqual(metric(pack)["level"], "未验证")
+        pack["checks"] = dict(planes=[dict(layer=1, frag=.50, gnd_frac=.98)])
+        self.assertEqual(metric(pack)["level"], "不合格")
+        pack["checks"]["planes"][0].update(frag=0, gnd_frac=1)
+        self.assertEqual(metric(pack)["level"], "良好")
+
+    def test_fill_boundaries_do_not_prove_ground_continuity(self):
+        def line(t, i, **data):
+            return json.dumps(dict(type=t, id=i)) + "||" + json.dumps(data) + "|"
+        records = [line("DOCHEAD", "h", docType="PCB", uuid="synthetic"),
+                   line("POLY", "outline", layerId=11, path=["R", 0, 1000, 1000, 1000])]
+        for lid in (15, 16):
+            records.extend([line("LAYER", str(lid), layerId=lid, layerType="SIGNAL", use=True),
+                            line("LAYER_PHYS", json.dumps(["LAYER", lid]), zIndex=lid)])
+        for rings in [[[0,0,"L",1000,0,1000,10,10,10,10,1000,0,1000,0,0]],
+                      [[0,0,490,0,490,1000,0,1000,0,0],[510,0,1000,0,1000,1000,510,1000,510,0]]]:
+            item = line("LAYER_FILL", "zone", fill=[dict(netName="GND", layerId=15, path=rings)])
+            pack = import_epro("synthetic.epru", data="\n".join([*records, item]).encode())
+            self.assertEqual(analyze(pack)["metrics"]["VF-21"]["level"], "未验证")
+
+    def test_automatic_score_has_no_veto_but_real_failures_do(self):
+        b = template()
+        report = {"kind": "routing-report", "score": 43, "p0": 0, "pass": True, "violations": []}
+        b["G6_acceptance"]["route_result"] = report
+        self.assertFalse(req_route_report(b))
+        b["G4_routing_plan"]["acceptance"]["route_lint_min_score"] = 70
+        self.assertTrue(req_route_report(b))
+        report["score"] = 99
+        report["pass"] = False
+        self.assertTrue(req_route_report(b))

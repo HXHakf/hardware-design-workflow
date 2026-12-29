@@ -16,7 +16,7 @@ sys.path.insert(0, str(SKILL/'scripts'))
 HAS_CAM = find_spec('gerbonara') is not None
 if HAS_CAM:
     from assembly_review import evaluate as assembly_review
-    from fab_geometry import board_drills, inspect_gerber, native_layers
+    from fab_geometry import board_drills, compare_features, feature, inspect_gerber, native_layers
     from fab_preflight import capture, check_desktop, evaluate, online_mode, placement_check, receipt
     from fab_review import review_rows
     from fab_silk import silk_review
@@ -70,6 +70,64 @@ class FabTests(unittest.TestCase):
     def inspect(self, **changes):
         files = {**self.files, **changes}
         return inspect_gerber(*archive({k: v for k, v in files.items() if v is not None}), self.b)
+
+    def test_inner_files_have_to_match_the_actual_native_layer_order(self):
+        from test_layout_review import board_with
+        order = [1, 16, 15, 2]
+        multi = board_with((16, 15))
+        for name in ("layerInventory", "copperLayers", "stackup"):
+            self.b[name] = multi[name]
+        config = b"G04 Layer Configs: 1,16,15,2,3,4,11,13,14,56*\n"
+        for i, layer in enumerate(order[1:-1], 1):
+            self.files[f"InnerLayer{i}.G{i}"] = gerber(f"InnerLayer{i}",
+                f"X0Y0D02*\nX{127000*i}Y0D01*\nX127000Y127000D03*")
+            self.b["copper"]["lines"].append(dict(self.b["copper"]["lines"][0],
+                                                 layer=layer, endX=50*i, primitiveId=f"l{i}"))
+        for key in ("TopLayer.GTL", "BottomLayer.GBL", "InnerLayer1.G1", "InnerLayer2.G2"):
+            self.files[key] = config + self.files[key]
+        ok = self.inspect()
+        self.assertFalse(ok["issues"])
+        self.assertEqual(ok["copper"]["layerMap"], {"gtl": 1, "g1": 16, "g2": 15, "gbl": 2})
+        inner = self.files["InnerLayer1.G1"]
+        for bad in (None, inner.replace(b"1,16,15", b"1,15,16"), inner.replace(config, b""),
+                    inner.replace(b"X127000Y0D01", b"X127800Y0D01")):
+            self.assertTrue(self.inspect(**{"InnerLayer1.G1": bad})["issues"])
+        with self.assertRaises(ValueError):
+            self.inspect(**{"InnerLayer1.G1": self.files["InnerLayer2.G2"]})
+        self.assertTrue(self.inspect(**{"InnerLayer3.G3": inner.replace(b"InnerLayer1", b"InnerLayer3")})["issues"])
+        self.b["copper"]["vias"] = [dict(primitiveId="blind", viaType=1, x=100, y=50,
+                                           holeDiameter=20, diameter=32)]
+        self.assertIn("跨度", str(self.inspect()["issues"]))
+
+    def test_via_distinguishes_native_rounding_from_different_aperture(self):
+        def disk(mm):
+            return feature((1, 2), (1, 2), mm)
+        expected = [("v", disk(23.6 * .0254))]
+        self.assertEqual(compare_features(expected, [disk(.599)], True, "via", rounded_mm=True), 1)
+        for wrong in (.5998, .5991, .6):
+            with self.assertRaises(ValueError):
+                compare_features(expected, [disk(wrong)], True, "via", rounded_mm=True)
+        with self.assertRaises(ValueError):
+            compare_features(expected, [disk(.599)], True, "no rounding")
+
+    def test_missing_pour_even_when_pad_and_via_artwork_remains(self):
+        self.b['copper']['pours'] = [dict(primitiveId='p', layer=1)]
+        self.b['copper']['poured'] = [dict(pourPrimitiveId='p', layer=1, pourFills=[{}])]
+        self.assertIn('铜区缺失', str(self.inspect()['issues']))
+
+    def test_empty_present_mask_needs_evidence_and_no_pads_on_that_side(self):
+        empty = gerber("BottomSolderMaskLayer", "")
+        self.assertTrue(self.inspect(**{"BottomSolderMaskLayer.GBS": empty})["issues"])
+        b = self.b
+        b["components"][0]["pads"][0].update(layer=1, hole=None)
+        b.update(standalonePads=[], otherPolylines=[])
+        b["rules"] = {"source":"live", "configuration":{"config":{"Expansion":{
+            "Solder Mask Expansion":{"rule":{"isSetDefault":True, "unit":"mm",
+            "form":{"viaBottomlayerExpansion":-25.4}}}}}}}
+        ids = {"BottomSolderMaskLayer.GBS": empty, "PTH.DRL": None}
+        self.assertFalse(self.inspect(**ids)["issues"])
+        ids["BottomSolderMaskLayer.GBS"] = None
+        self.assertTrue(self.inspect(**ids)["issues"])
 
     def test_assembly_variant_bom_and_placement_with_dnp(self):
         self.b['components'].append(dict(self.b['components'][0], designator='R2'))

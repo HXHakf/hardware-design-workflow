@@ -3,7 +3,7 @@
   'use strict';
   const el = id => document.getElementById(id);
   const mil = 0.0254;
-  let tracks, findings, selected, zoomed, layerPaths;
+  let tracks, findings, selected, zoomed, layerPaths, inner = 0;
 
   function world(app, point) {
     const origin = app.p.easyeda.originMil;
@@ -16,15 +16,15 @@
 
   function paths(app) {
     if (!compatible(app) || app.view !== '2d') return [];
-    return layerPaths[app.flipped ? 2 : 1];
+    return layerPaths[inner || (app.flipped ? 2 : 1)] || [];
   }
 
   function setTracks(app, subset) {
     tracks = subset;
     layerPaths = {1: [], 2: []};
-    for (const t of tracks) layerPaths[t.layer].push({
+    for (const t of tracks) (layerPaths[t.layer] ??= []).push({
       points: t.pointsMil.map(p => world(app, p)), width: t.widthMil * mil,
-      color: t.layer === 1 ? '#ff675d' : '#66b9ff'
+      color: t.layer === 1 ? '#ff675d' : t.layer === 2 ? '#66b9ff' : '#15b992'
     });
   }
 
@@ -122,9 +122,23 @@
   function draw(renderer) {
     const app = renderer.app;
     LP.routes.drawPaths(renderer, paths(app));
+    if (compatible(app) && app.view === '2d') {
+      const ctx = renderer.ctx;
+      ctx.save();
+      const filtered = el('copper-net').value !== '';
+      for (const via of app.inspection.throughVias || []) {
+        if (filtered && !tracks.some(t => t.net === via.net)) continue;
+        const p = renderer.boardToScreen(...world(app,via.at));
+        for (const [diam, color] of [[via.d,'#ebbe6c'], [via.hole,'#193339']]) {
+          ctx.fillStyle = color;
+          ctx.beginPath(); ctx.arc(p.x,p.y,diam * mil * renderer.s/2,0,2*Math.PI); ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
     drawConflicts(renderer);
     if (!selected?.pointMil || !compatible(app) || app.view !== '2d' ||
-        (selected.layer !== 12 && selected.layer !== (app.flipped ? 2 : 1))) return;
+        (selected.layer !== 12 && selected.layer !== (inner || (app.flipped ? 2 : 1)))) return;
     const p = renderer.boardToScreen(...world(app, selected.pointMil));
     const ctx = renderer.ctx;
     ctx.save();
@@ -149,7 +163,7 @@
     const menu = el('drc-finding');
     menu.replaceChildren(new Option('选择检查项', ''));
     findings.forEach((row, i) => {
-      const side = {1: '顶层', 2: '底层', 12: '多层'}[row.layer];
+      const side = {1: '顶层', 2: '底层', 12: '多层'}[row.layer] || '内层 ID ' + row.layer;
       const name = row.pad || (row.rule === 'Netlist Error' ? '网表错误' : row.rule);
       const location = row.pointMil ? side + ' · ' + row.pointMil.join(', ') + ' mil' : '无板上定位';
       menu.add(new Option(name + ' · ' + location, String(i)));
@@ -170,7 +184,9 @@
     const conflicts = app.ev?.issues.some(i => i.obstacle);
     el('inspection-status').textContent = !same && conflicts ? '红圈标出需复核的焊盘。移动后须重新做原生 DRC。' :
       !same ? '试排已改变布局，恢复原布局后可查看快照标记。' :
-      app.view !== '2d' ? '实际走线和检查标记显示在 2D 页。' : '';
+      app.view !== '2d' ? '实际走线和检查标记显示在 2D 页。' :
+      inner ? '当前内层直线 ' + paths(app).length + ' 段。表面封装仅供定位，铺铜需查光绘。' : '';
+    el('copper-layer').disabled = !visible;
     el('copper-net').disabled = !visible;
     el('copper-fit').disabled = !visible || !paths(app).length;
     el('inspection-reset').hidden = !zoomed || !visible;
@@ -195,16 +211,26 @@
       const data = app.inspection;
       const valid = data && data.source === app.p.source;
       el('cam-silk').hidden = !valid || !data.silkGraphicsStatus;
-      el('inspection-panel').hidden = !valid || (data.known && !data.tracks.length && !data.skipped && !data.drc && !data.landing);
+      el('inspection-panel').hidden = !valid || (data.known && !data.tracks.length && !data.skipped && !data.drc && !data.landing && !(data.stack?.layers.length > 2));
+      inner = 0;
       el('native-drc').hidden = !valid || !data.drc;
       setTracks(app, []); findings = []; selected = null; zoomed = false;
       if (!valid) return;
+      const layers = data.stack?.layers || [], picker = el('copper-layer');
+      picker.replaceChildren(new Option('随正反面显示外层', ''));
+      for (const row of layers.slice(1, -1)) {
+        picker.add(new Option('L' + row.order + ' · ' + row.name + ' · ' + (row.type === 'PLANE' ? '内电层' : '信号层'), String(row.id)));
+      }
+      picker.hidden = layers.length <= 2;
       filterTracks = netMenu('copper-net', data.tracks, '全部走线网络', '未命名网络');
       setTracks(app, filterTracks());
       el('copper-count').textContent = data.known ?
-        '顶底层直线共 ' + tracks.length + ' 段' + (data.skipped ? '，另有 ' + data.skipped + ' 段未显示' : '') :
-        '快照缺少可核实的直线清单。';
-      el('copper-tools').hidden = !tracks.length;
+        (layers.length > 2 ? layers.length + ' 层' : '顶底层') + '直线共 ' + tracks.length + ' 段' +
+        (data.throughVias?.length ? ' · 通孔 ' + data.throughVias.length + ' 个' : '') +
+        (data.otherVias ? ' · ' + data.otherVias + ' 个过孔待核' : '') +
+        (data.skipped ? '，另有 ' + data.skipped + ' 段未显示' : '') :
+        (data.stack?.reason || '快照缺少可核实的直线清单。');
+      el('copper-tools').hidden = !tracks.length && layers.length <= 2;
       if (data.drc) {
         const rows = data.drc.rows;
         el('drc-count').textContent = (data.drc.passed ? '通过' : '未通过') + ' · ' + rows.length + ' 项';
@@ -215,10 +241,18 @@
       }
       refresh(app);
     });
+    el('copper-layer').addEventListener('change', e => {
+      inner = Number(e.target.value);
+      refresh(app); app.redraw();
+    });
     el('copper-net').addEventListener('change', () => {
       setTracks(app, filterTracks());
-      if (tracks.length && tracks.every(t => t.layer === tracks[0].layer)
-          && (tracks[0].layer === 2) !== app.flipped) LP.ui.flipBoard();
+      if (tracks.length && tracks.every(t => t.layer === tracks[0].layer)) {
+        const layer = tracks[0].layer;
+        inner = layer > 2 ? layer : 0;
+        el('copper-layer').value = inner || '';
+        if (!inner && (layer === 2) !== app.flipped) LP.ui.flipBoard();
+      }
       refresh(app); app.redraw();
     });
     el('copper-fit').addEventListener('click', () => {
@@ -236,7 +270,9 @@
       selected = index === '' ? null : findings[Number(index)];
       if (selected?.pointMil && compatible(app)) {
         await LP.ui.setView('2d');
-        if (selected.layer !== 12 && (selected.layer === 2) !== app.flipped) LP.ui.flipBoard();
+        inner = selected.layer >= 15 ? selected.layer : 0;
+        el('copper-layer').value = inner || '';
+        if (!inner && selected.layer !== 12 && (selected.layer === 2) !== app.flipped) LP.ui.flipBoard();
         fit(app, [world(app, selected.pointMil)], 4);
       }
       refresh(app); app.redraw();

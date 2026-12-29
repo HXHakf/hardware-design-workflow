@@ -3,6 +3,7 @@
 from collections import Counter, defaultdict
 
 from official_board import content_fingerprint, official_capture
+from stackup import copper_stack, stack_info
 from writeback import MM_PER_MIL, number, require
 
 
@@ -30,11 +31,9 @@ def routing_part(part):
 def build_inputs(board):
     capture = official_capture(board)
     copper = board["copper"]
-    layers = {r["id"]: r.get("name") or str(r["id"]) for r in board["layerInventory"]
-              if r["type"] in ("SIGNAL", "PLANE") and r["layerStatus"] in (1, 2)}
-    require(1 in layers and 2 in layers and len(layers) == board["copperLayers"],
-            "Copper stack is unavailable or incomplete")
-    stack = [1, *sorted(layers.keys() - {1, 2}), 2]
+    layers = {r["id"]: r.get("name") or str(r["id"]) for r in copper_stack(board)}
+    require(len(set(layers.values())) == len(layers), "铜层重名，不能唯一绑定布线约束")
+    stack = list(layers)
     indices = {layer: index for index, layer in enumerate(stack)}
     source = {
         "backend": "lceda-pro", "documentUuid": capture["documentUuid"], "projectUuid": capture["projectUuid"],
@@ -45,6 +44,7 @@ def build_inputs(board):
     via_sizes = Counter()
     for kind in ("lines", "arcs"):
         for item in copper[kind]:
+            require(item.get("layer") in indices, "走线层不在当前叠层")
             columns = ["startX", "startY", "endX", "endY", "lineWidth"]
             row = [indices[item["layer"]], *(mm(item[k]) for k in columns), kind == "arcs"]
             widths[row[-2], item["net"]] += 1
@@ -56,7 +56,7 @@ def build_inputs(board):
         size, hole = mm(via["diameter"]), mm(via["holeDiameter"])
         require(0 < hole <= size, "The official via dimensions disagree")
         via_sizes[size, hole, via["net"]] += 1
-        if via.get("viaType") != 0:
+        if type(via.get("viaType")) is not int or via["viaType"] != 0 or via.get("designRuleBlindViaName"):
             limits.append("Routing input excludes blind/buried vias without a proven layer span.")
         elif via["net"]:
             nets[via["net"]]["vias"].append([mm(via["x"]), mm(via["y"]), size])
@@ -82,14 +82,17 @@ def build_inputs(board):
                 "x": mm(pad["x"]), "y": mm(pad["y"]), "w": mm(shape[1]), "h": mm(shape[2]),
                 "rot": number(pad["rotation"]), "shape": {"RECT": "rect", "ELLIPSE": "circle", "OVAL": "oval"}[kind],
             })
-    materialized = {r["pourPrimitiveId"] for r in copper["poured"] if r.get("pourFills")}
+    materialized = {r.get("pourPrimitiveId") for r in copper["poured"] if r.get("pourFills")}
+    for row in copper["poured"]:
+        if not row.get("pourPrimitiveId") and row.get("net") and row.get("pourFills"):
+            nets[row["net"]]["zone"] = True
     for p in copper["pours"]:
         if p["primitiveId"] in materialized and p["net"]:
             nets[p["net"]]["zone"] = True
     if board.get("standalonePads") or board.get("otherPolylines"):
         limits.append("Standalone pads and other polylines need review against the official geometry.")
     routing = {"kind": "copper-pack", "version": 1, "units": "mm", "source": source,
-               "parts": [routing_part(part) for part in board["components"]],
+               "parts": [routing_part(part) for part in board["components"]], "stack": stack_info(board),
                "layers": [layers[layer] for layer in stack], "limitations": list(dict.fromkeys(limits)),
                "nets": [{"name": net, **item} for net, item in sorted(nets.items())]}
     rules = board.get("rules") or {}
@@ -100,7 +103,7 @@ def build_inputs(board):
         "smd_pad_to_pad": spacing.get("SMD Pad|SMD Pad"), "copper_to_edge": spacing.get("Board Outline|Track"),
     }
     fab = {
-        "files": ["official-pcb-snapshot"], "source": source,
+        "files": ["official-pcb-snapshot"], "source": source, "stack": stack_info(board),
         "rules": {k: mm(v) for k, v in projected.items() if v is not None},
         "actual": {
             "layers": len(stack),

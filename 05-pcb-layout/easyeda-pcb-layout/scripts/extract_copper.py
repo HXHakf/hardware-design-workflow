@@ -8,7 +8,7 @@
     # KiCad（6/7/8，需先在 KiCad 里填充铺铜）
     python extract_copper.py board.kicad_pcb --project layout.json -o copper-pack.json
     # 通用：Gerber（RS-274X，铜层按叠层顺序列出）+ IPC-D-356 网表 + 板框
-    python extract_copper.py --gerber top.gtl in1.g2 in2.g3 bottom.gbl --outline board.gko \\
+    python extract_copper.py --gerber top.gtl in1.g1 in2.g2 bottom.gbl --outline board.gko \\
         --ipc356 board.ipc --project layout.json -o copper-pack.json
 
 嘉立创 EDA 专业版：导出 Gerber 时一并导出 IPC 网表（IPC-D-356A），按第二种用法处理。
@@ -43,6 +43,8 @@ class Board:
         self.regions = []           # Gerber 区域：(layer, [(x, y)], dark)
         self.flashes = []           # Gerber 焊盘：(layer, x, y, shape, w, h, dark)
         self.draws = []             # Gerber 画线：(layer, x1, y1, x2, y2, w, dark)
+        self.exposures = []         # Preserve the dark/clear draw order, including voids.
+        self.limitations = set()
         self.ydown = False          # KiCad 坐标 y 向下
         self.source = ""
         self.parts = {}             # ref → dict(x, y, side)
@@ -262,6 +264,11 @@ def poly_area(pts):
 # ---------------------------------------------------------------- Gerber + IPC-D-356
 def parse_gerber(path, layer, b):
     text = Path(path).read_text(encoding="utf-8", errors="replace")
+    if b.layers:
+        name = re.search(r"(?m)^G04 Layer: (TopLayer|BottomLayer|InnerLayer\d+)\*", text)
+        wanted = "TopLayer" if layer == 0 else "BottomLayer" if layer == len(b.layers)-1 else f"InnerLayer{layer}"
+        if name and name[1] != wanted:
+            raise ValueError(f"铜层顺序不符：{name[1]}，预期 {wanted}")
     dec, scale = 6, 1.0
     aps, cur_ap = {}, None
     x = y = 0.0
@@ -288,6 +295,7 @@ def parse_gerber(path, layer, b):
                         elif shape in ("R", "O"):
                             aps[a.group(1)] = ("rect" if shape == "R" else "oval", ps[0], ps[1] if len(ps) > 1 else ps[0])
                         else:
+                            b.limitations.add("Gerber 宏光圈形状仅为估算")
                             aps[a.group(1)] = ("circle", ps[0] if ps else 0.1, ps[0] if ps else 0.1)
                 elif part.startswith("LP"):
                     dark = part[2:3] != "C"
@@ -295,13 +303,16 @@ def parse_gerber(path, layer, b):
         cmd = cmd.strip()
         if not cmd:
             continue
+        if re.match(r"G0?[23](?:X|Y|I|J|$)", cmd):
+            b.limitations.add("栅格预检未精确处理 Gerber 圆弧")
         if cmd.startswith("G36"):
             region = []; continue
         if cmd.startswith("G37"):
             if region and len(region) >= 3:
                 b.regions.append((layer, [(px * scale, py * scale) for px, py in region], dark))
+                b.exposures.append(("r", b.regions[-1]))
             region = None; continue
-        d = re.match(r"(?:G0?[123])?\s*D(\d+)$", cmd)
+        d = re.match(r"(?:G54|G0?[123])?\s*D(\d+)$", cmd)
         if d and int(d.group(1)) >= 10:
             cur_ap = d.group(1); continue
         mm = re.match(r"(?:G0?[123])?(?:X([+-]?\d+))?(?:Y([+-]?\d+))?(?:I[+-]?\d+)?(?:J[+-]?\d+)?D0?([123])$", cmd)
@@ -314,6 +325,7 @@ def parse_gerber(path, layer, b):
             if op == "2":
                 if len(region) >= 3:
                     b.regions.append((layer, [(px * scale, py * scale) for px, py in region], dark))
+                    b.exposures.append(("r", b.regions[-1]))
                 region = [(nx, ny)]
             elif op == "1":
                 if not region:
@@ -321,9 +333,13 @@ def parse_gerber(path, layer, b):
                 region.append((nx, ny))
         elif op == "1" and cur_ap in aps:
             b.draws.append((layer, x * scale, y * scale, nx * scale, ny * scale, aps[cur_ap][1] * scale, dark))
+            b.exposures.append(("d", b.draws[-1]))
         elif op == "3" and cur_ap in aps:
             sh, w, h = aps[cur_ap]
             b.flashes.append((layer, nx * scale, ny * scale, sh, w * scale, h * scale, dark))
+            b.exposures.append(("f", b.flashes[-1]))
+        elif op in ("1", "3"):
+            raise ValueError("Gerber 图元缺少可识别的光圈")
         x, y = nx, ny
 
 
@@ -343,10 +359,10 @@ def parse_ipc356(path, nlayers):
         if net.startswith("N/C") or not net:
             continue
         ref, pin = line[20:26].strip(), line[27:31].strip()
-        xy = re.search(r"X([+-]\d+)Y([+-]\d+)", line)
+        xy = re.search(r"X([+ -]\d+)Y([+ -]\d+)", line)
         acc = re.search(r"A(\d\d)", line[30:])
         if not xy:
-            continue
+            raise ValueError(f"IPC-D-356 坐标缺失：{ref}.{pin}")
         a = int(acc.group(1)) if acc else 0
         if a == 0 or line[:3] in ("317", "017"):
             layer = -1
@@ -357,6 +373,8 @@ def parse_ipc356(path, nlayers):
         else:
             layer = a - 1
         out.append((net, ref, pin, layer, int(xy.group(1)) * unit, int(xy.group(2)) * unit, ref.upper().startswith("VIA")))
+    if not out:
+        raise ValueError("IPC-D-356 未识别到带网络的有效坐标")
     return out
 
 
@@ -503,7 +521,7 @@ def build_pack(b, project=None, res=0.05, cells=200, routing=True):
         recs = b.ipc
         for l in range(nL):
             img, dr = R.image("L")
-            items = [("r", r) for r in b.regions if r[0] == l] + [("f", f) for f in b.flashes if f[0] == l] + [("d", d) for d in b.draws if d[0] == l]
+            items = [(kind, entry) for kind, entry in b.exposures if entry[0] == l]
             for kind, it in items:
                 val = 255 if it[-1] else 0
                 if kind == "r":
@@ -517,13 +535,23 @@ def build_pack(b, project=None, res=0.05, cells=200, routing=True):
             cu = np.array(img) > 127
             comp, n = ndimage.label(cu, structure=np.ones((3, 3)))
             lab = np.zeros_like(comp)
+            named = {}
             for net, ref, pin, layer, x, y, is_via in recs:
                 if layer not in (-1, l):
                     continue
                 px, py = R.px(*T(x, y))
                 i, j = int(round(px)), int(round(py))
                 if 0 <= j < comp.shape[0] and 0 <= i < comp.shape[1] and comp[j, i]:
-                    lab[comp == comp[j, i]] = b.net_id(net)
+                    label = comp[j, i]
+                    if label in named and named[label] != net:
+                        raise ValueError(f"L{l+1} 同一铜区出现不同网络 {named[label]}、{net}。核对分辨率与实铜")
+                    named[label] = net
+                else:
+                    b.limitations.add(f"L{l+1} IPC 端点未匹配到铜面")
+            lookup = np.zeros(n+1, dtype=np.int32)
+            for label, net in named.items():
+                lookup[label] = b.net_id(net)
+            lab = lookup[comp]
             labels.append(lab.astype(np.int32))
         # 由画线生成导线（带网络），由 IPC 记录生成焊盘和过孔
         for l, xa, ya, xb, yb, w, dark in b.draws:
@@ -711,7 +739,7 @@ def build_pack(b, project=None, res=0.05, cells=200, routing=True):
                     checks["islands"].append({"layer": key[0], "x": round(cm[1] * res, 2), "y": round(y_, 2), "area": round(area, 1)})
 
     # 各层地铜覆盖率与破碎度（布线检查 VF-21 用）：破碎度 = 1 − 最大连通块面积 / 该层地铜面积
-    if gnd_ids:
+    if gnd_ids and not b.limitations:
         board_area = max(poly_area(outline), 1e-6)
         for l in range(nL):
             m = np.isin(labels[l], gnd_ids)
@@ -734,7 +762,7 @@ def build_pack(b, project=None, res=0.05, cells=200, routing=True):
         "kind": "copper-pack", "version": VERSION, "source": b.source, "units": "mm", "res": res,
         "frame": {"x0": round(x0, 4), "y0": round(y0, 4), "y1": round(y1, 4), "ydown": bool(b.ydown)},
         "board": {"w": round(W, 3), "h": round(H, 3), "outline": [[round(x, 3), round(y, 3)] for x, y in outline]},
-        "layers": b.layers,
+        "layers": b.layers, "limitations": sorted(b.limitations),
         "grid": {"cell": cell, "nx": gnx, "ny": gny, "x0": 0, "y0": 0},
         "nets": nets_out, "cov": cov, "parts": parts, "checks": checks,
     }

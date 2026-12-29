@@ -142,6 +142,12 @@ class RealSolverTests(unittest.TestCase):
             root = Path(tmp)
             board_path, reqs = root / "source.json", root / "requests.json"
             write_json(board_path, board)
+            from layout_review import record
+            from preview import make_preview
+            approved = root / "synthetic-preview"
+            make_preview(board_path, None, approved)
+            basis = json.loads((approved / "layout-review.json").read_bytes())["basis"]
+            approval = record(approved, basis, "fixture:solver", "同意按这版自动布线，仅用于离线测试")
             a, b = request("A", "J1.1", "J2.1"), request("B", "J3.1", "J4.1")
             for name, rows, status in [("single", [a], "pass"), ("cross", [a,b], "fail"),
                                        ("wrong-net", [{**a, "to": "J3.1"}], "fail")]:
@@ -149,7 +155,8 @@ class RealSolverTests(unittest.TestCase):
                     write_json(reqs, rows)
                     out = root / name
                     proc = subprocess.run([sys.executable, str(SKILL / "scripts/preview.py"), "--board",
-                                           str(board_path), "--routes", str(reqs), "--out", str(out)],
+                                           str(board_path), "--routes", str(reqs), "--out", str(out),
+                                           "--layout-approval", str(approval)],
                                           capture_output=True, text=True)
                     self.assertEqual(proc.returncode, int(status != "pass"), proc.stderr)
                     evidence = out / "routes"
@@ -168,6 +175,7 @@ class RealSolverTests(unittest.TestCase):
             write_json(reqs, [a])
             out = root / "missing"
             proc = subprocess.run([sys.executable, str(SKILL / "scripts/preview.py"), "--board", str(board_path),
-                                   "--routes", str(reqs), "--out", str(out)], capture_output=True, text=True)
+                                   "--routes", str(reqs), "--out", str(out), "--layout-approval", str(approval)],
+                                  capture_output=True, text=True)
             self.assertNotEqual(proc.returncode, 0)
             self.assertEqual(json.loads((out / "routes/review.json").read_bytes())["status"], "incomplete")

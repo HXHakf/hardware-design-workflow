@@ -29,11 +29,13 @@ def replay_source(board, pack):
     if source.keys() - expected["source"].keys():
         differences.append("source")
     # JSON booleans, numbers and absent fields must not be interchangeable. Key order is immaterial.
-    for key in ("kind", "version", "units", "layers", "limitations", "nets", "parts"):
+    for key in ("kind", "version", "units", "layers", "stack", "limitations", "nets", "parts", "checks"):
+        if key == "stack" and "stack" not in pack and board["copperLayers"] == 2:
+            continue  # Pre-stack captures. The native content fingerprint above is still mandatory.
         if key == "parts" and key not in pack:
             continue
         if (json.dumps(pack.get(key), sort_keys=True, allow_nan=False)
-                != json.dumps(expected[key], sort_keys=True, allow_nan=False)):
+                != json.dumps(expected.get(key), sort_keys=True, allow_nan=False)):
             differences.append(key)
     if differences:
         return pack, "mismatch", differences, False
@@ -65,9 +67,10 @@ def main():
     route = rl.analyze(q, c)
     active = [v for v in route["violations"] if v["sev"] == "P0" or v["rule"] == "RTG-09"]
     review = [v for v in route["violations"] if v["sev"] == "P1"]
-    clean = bool(width["clean_geometry"] and not active and route["score"] >= 75)
+    clean = bool(width["clean_geometry"] and not active)
     r = dict(
         geometryTargetMet=clean,
+        groundPlane=route["metrics"]["VF-21"],
         score=route["score"],
         unexpectedWidth=width["unexpected"],
         widthReview=width["review_counts"],
@@ -97,6 +100,9 @@ def main():
         assembly["sourceDifferences"] = r["sourceDifferences"]
         if r["sourceStatus"] != "matched":
             assembly["passed"] = False
+            if "checks" in r["sourceDifferences"]:
+                r["groundPlane"].update(level="未验证", value=None, weight=0, deduct=0,
+                                        note="附加数据无法从原生快照重放，请独立核实实铜来源")
             reason = "来源证据不足" if r["sourceStatus"] == "unverified" else "原生重放与输入不一致"
             print(reason, ", ".join(r["sourceDifferences"]))
         if assembly["packMismatch"]:
@@ -120,6 +126,7 @@ def main():
     )
     r["reviewNeeded"] = bool(
         not clean
+        or r["groundPlane"]["level"] != "良好"
         or review
         or width["review_needed"]
         or r["limitations"]

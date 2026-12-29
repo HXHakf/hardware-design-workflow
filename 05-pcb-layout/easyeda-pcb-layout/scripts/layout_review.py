@@ -1,0 +1,156 @@
+"""Bind an actual routing decision to the layout shown, independently of copper batches."""
+import argparse
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+
+from board_model import fingerprint
+from design_gate import _basis, _check_decision
+from desktop_online import read_json, require
+from stackup import copper_stack, stack_info
+
+
+def _parts(board):
+    result = {}
+    for part in board["components"]:
+        ref = part["designator"]
+        require(isinstance(ref, str) and ref.strip() and ref not in result, "缺失或重复的位号")
+        require(type(part.get("layer")) is int and part["layer"] in (1, 2) and isinstance(part.get("pads"), list)
+                and all(type(part.get(k)) in (int, float) for k in ("x", "y", "rotation")),
+                f"{ref} 摆位、面别或焊盘缺失")
+        # Include actual world pad positions, contacts, footprint, side, assembly flag and lock.
+        item = {**part, "pads": sorted(part["pads"], key=fingerprint)}
+        result[ref] = fingerprint(item)
+    require(result, "空板没有可审布局")
+    return result
+
+
+def layout_identity(board):
+    """Bound target + geometry. A renderer change, silk edit or routing batch is not a new layout."""
+    ctx = board["capture"]
+    require(ctx.get("identityVerified") is True and ctx.get("documentType") == "pcb"
+            and ctx.get("projectUuid") and ctx.get("documentUuid") and board.get("outline")
+            and not board.get("partial") and board.get("componentsAvailability") == "available",
+            "需有板框、完整摆位和已核实的工程、PCB 身份")
+    require(isinstance(board["copper"].get("regions"), list), "缺少禁布区清单")
+    target = {k: ctx.get(k) for k in ("backend", "mode", "projectUuid", "documentUuid",
+                                       "branchUuid", "projectPath")}
+    stack = [(r["id"], r["type"], r.get("name")) for r in copper_stack(board)]
+    return {
+        "target": fingerprint(target),
+        "board": fingerprint([board.get(k) for k in ("outline", "boardCutouts", "standalonePads",
+                                                       "otherPolylines", "canvasOrigin")]),
+        "stack": fingerprint([stack, board.get("stackup")]),
+        "keepouts": fingerprint(board["copper"].get("regions")),
+        "parts": _parts(board),
+    }
+
+
+def changed(left, right):
+    return sorted(k for k in left.keys() | right.keys() if left.get(k) != right.get(k))
+
+
+def compare(before, after):
+    """Report actual copper changes, including nets whose endpoints did not move."""
+    a, b = map(layout_identity, (before, after))
+    def geometry(board):
+        from verify_route_copper import require_copper_inventory
+        require_copper_inventory(board)
+        grouped = {}
+        copper = board["copper"]
+        parents = {p["primitiveId"]: p["net"] for p in copper["pours"]}
+        for kind in ("lines", "arcs", "vias", "fills", "pours", "poured"):
+            for obj in copper[kind]:
+                net = obj.get("net") or parents.get(obj.get("pourPrimitiveId")) or "(无网络)"
+                shape = {k: v for k, v in obj.items() if k not in ("primitiveId", "pourPrimitiveId")}
+                grouped.setdefault(net, []).append(fingerprint([kind, shape]))
+        return {n: sorted(rows) for n, rows in grouped.items()}
+
+    moved = changed(a["parts"], b["parts"])
+    connected = {p.get("net") for board in (before, after) for c in board["components"]
+                 if c["designator"] in moved for p in c["pads"]}
+    copper = changed(geometry(before), geometry(after))
+    return dict(layoutChanged=a != b, changedRefs=moved,
+                changedFields=[k for k in changed(a, b) if k != "parts"],
+                changedCopperNets=copper, otherChangedNets=sorted(set(copper)-connected),
+                silkChanged=before.get("silk") != after.get("silk"),
+                scope="图元差异含拆线或重铺。需另核全板 DRC、实铜连通及装配。")
+
+
+def preview_record(board, html_bytes):
+    info = stack_info(board)
+    try:
+        layout = layout_identity(board)
+    except (KeyError, TypeError, ValueError) as exc:
+        return dict(status="unverified", stack=info, reason=str(exc))
+    evidence = dict(layoutId=fingerprint(layout), previewSha256=sha256(html_bytes).hexdigest())
+    return dict(status="awaiting-review", stack=info, evidence=evidence,
+                basis=_basis("route", evidence), refs=len(layout["parts"]))
+
+
+def verify_approval(board, path, *, auto=False, native=False):
+    require(path, "需先展示本版布局，由用户明确同意布线后传入 --layout-approval")
+    path = Path(path)
+    record = read_json(path.read_bytes())
+    preview = path.parent / "layout.html"
+    evidence = read_json((path.parent / "layout-review.json").read_bytes())
+    require(isinstance(record, dict) and isinstance(evidence, dict)
+            and record.get("format") == "pcb-layout-decision-v1"
+            and evidence.get("status") == "awaiting-review", "缺少本版布局审阅原件")
+    expected = preview_record(board, preview.read_bytes())
+    require(expected.get("status") == "awaiting-review" and expected == evidence,
+            "布局、板框、工程目标、焊盘、叠层或预览已改变，重新展示变更后再布线")
+    decision = record["decision"]
+    require(isinstance(decision, dict) and decision.get("stage") == "route", "只认本版布线决定")
+    _check_decision(decision, expected["evidence"])
+    if native:
+        require(not decision["source"].lower().startswith(("test:", "fixture:", "rehearsal:"))
+                and not re.search(r"离线测试|只试|只做预览|模拟|演练|不写|不改|不落图|仅.*方案|offline.only",
+                                  decision["quote"], re.I), "演练或限预览的决定不授权写板")
+    if auto:
+        require(re.search(r"自动(?:布线|走线|求解)|auto.?rout", decision["quote"], re.I),
+                "逐段布线许可不包含自动求解")
+    return dict(basis=expected["basis"], source=decision["source"],
+                decisionSha256=fingerprint(record))
+
+
+def record(directory, basis, source, quote):
+    review = read_json((directory / "layout-review.json").read_bytes())
+    require(review.get("status") == "awaiting-review" and basis == review["basis"], "请核对展示过的版本")
+    proof = review["evidence"]
+    require(sha256((directory / "layout.html").read_bytes()).hexdigest() == proof["previewSha256"],
+            "布局预览已变更")
+    decision = dict(stage="route", basis_sha256=basis, decision="accepted-current-plan",
+                    direction="按已审摆位布线", source=source, quote=quote)
+    _check_decision(decision, proof)
+    path = directory / "layout-approval.json"
+    with path.open("x", encoding="utf-8") as f:
+        json.dump(dict(format="pcb-layout-decision-v1", decision=decision), f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    return path
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="action", required=True)
+    diff = sub.add_parser("diff", help="只读对照两份原生快照")
+    diff.add_argument("before", type=Path)
+    diff.add_argument("after", type=Path)
+    entry = sub.add_parser("record", help="只登记已核实的用户原话。此命令不能授权。")
+    entry.add_argument("--preview", type=Path, required=True)
+    for name in ("basis", "source", "quote"):
+        entry.add_argument("--" + name, required=True)
+    args = parser.parse_args()
+    try:
+        if args.action == "diff":
+            print(json.dumps(compare(read_json(args.before.read_bytes()), read_json(args.after.read_bytes())),
+                             ensure_ascii=False, indent=2))
+        else:
+            print(record(args.preview, args.basis, args.source, args.quote))
+    except (KeyError, TypeError, ValueError, AttributeError, OSError) as exc:
+        parser.exit(1, f"无法登记或比较布局：{exc}\n")
+
+
+if __name__ == "__main__":
+    main()

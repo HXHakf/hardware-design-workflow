@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 
 from board_model import fingerprint
+from stackup import copper_id, signal_layers
 from writeback import assert_capture, assert_readback_identity, check_readback, indexed, near, read_json, require
 
 
@@ -15,7 +16,7 @@ def reviewed_segments(review):
     require(isinstance(routes, list) and routes, "缺少候选路径")
     segments = []
     for route in routes:
-        require(route["status"] == "pass" and route["layer"] in (1, 2), "路径未通过或层不支持")
+        require(route["status"] == "pass" and copper_id(route.get("layer")), "路径未通过或层不支持")
         points = route["pointsMil"]
         require(len(points) >= 2, "缺少路径端点")
         for a, b in zip(points, points[1:]):
@@ -47,6 +48,7 @@ def verify_copper(original, fresh, review, new_ids):
     require_copper_inventory(original)
     require(review.get("source") == fingerprint(original), "候选与原始快照不符")
     segments = reviewed_segments(review)
+    require({seg[1] for seg in segments} <= signal_layers(original), "候选与当前信号层不匹配")
     require(isinstance(new_ids, list) and all(isinstance(k, str) and k for k in new_ids)
             and len(set(new_ids)) == len(new_ids), "新增铜线 ID 缺失或重复")
     require(len(new_ids) == len(segments), "线段数量不符")

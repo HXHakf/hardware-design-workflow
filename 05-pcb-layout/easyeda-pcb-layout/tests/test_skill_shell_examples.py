@@ -65,6 +65,7 @@ class SkillShellExamples(unittest.TestCase):
             "python3 scripts/online_copper.py --board",
             {"NET": "Test net", "LAYER": "1", "WIDTH": "8", "X1": "10", "Y1": "20", "X2": "-35", "Y2": "-45"},
             [["scripts/online_copper.py", "--board", "private run/board.json", "--evidence-dir", "private run/segment",
+              "--layout-approval", "private run/review/layout-approval.json",
               "track", "--net", "Test net", "--layer", "1", "--width", "8", "--x1", "10", "--y1", "20",
               "--x2", "-35", "--y2", "-45"]],
         )

@@ -121,6 +121,13 @@ class BoardQuality(unittest.TestCase):
             self.assertEqual(r["assemblyStatus"], "screen_clear")
             self.assertEqual(r["sourceDifferences"], [])
             self.assertFalse(r["partsReconstructed"])
+            self.assertEqual(r["groundPlane"]["level"], "未验证")
+            self.assertTrue(r["reviewNeeded"])
+            edited = {**pack, "checks": {"planes": [{"layer": 1, "frag": 0, "gnd_frac": 1}]}}
+            status, unbound = run("foreign-plane", edited)
+            self.assertNotEqual(status, 0)
+            self.assertEqual(unbound["sourceDifferences"], ["checks"])
+            self.assertEqual(unbound["groundPlane"]["level"], "未验证")
             old = {k: v for k, v in pack.items() if k != "parts"}
             legacy = run("legacy", old)[1]
             self.assertEqual(legacy["sourceStatus"], "matched")

@@ -119,10 +119,17 @@ def import_epro(path, pcb_title=None, *, data=None):
     for t, i, b in recs:
         if t == "LAYER_PHYS":
             try:
-                phys[json.loads(i)[1]] = b.get("zIndex", 0)
-            except (ValueError, IndexError):
+                z = b.get("zIndex")
+                if type(z) in (int, float) and math.isfinite(z):
+                    phys[json.loads(i)[1]] = z
+            except (ValueError, IndexError, KeyError, TypeError):
                 pass
-    inner = sorted([lid for lid, b in layer_info.items() if b.get("layerType") in ("SIGNAL", "PLANE")], key=lambda l: (phys.get(l, l), l))
+    inner = [lid for lid, b in layer_info.items() if b.get("layerType") in ("SIGNAL", "PLANE")
+             and lid not in (1, 2)]
+    if inner and (any(layer not in phys for layer in inner)
+                  or len({phys[layer] for layer in inner}) != len(inner)):
+        raise ValueError("缺少明确的内层物理顺序，请用原生叠层回读")
+    inner.sort(key=phys.__getitem__)
     order = [1] + inner + [2]
     lidx = {lid: k for k, lid in enumerate(order)}
     layer_names = ["F.Cu"] + [f"In{k}.Cu" for k in range(1, len(inner) + 1)] + ["B.Cu"]
@@ -166,7 +173,7 @@ def import_epro(path, pcb_title=None, *, data=None):
         elif t in ("POUR",) and nm and b.get("layerId") in lidx:
             net(nm)["zone"] = True
 
-    # 平面层（LAYER_FILL）：按填充外框估计地覆盖
+    # LAYER_FILL is a design boundary, not the materialized copper after voids and pours.
     planes = []
     board_area = (max(p[0] for p in outline) - x0) * (max(p[1] for p in outline) - y0)
     if board_area <= 0:
@@ -179,10 +186,8 @@ def import_epro(path, pcb_title=None, *, data=None):
             if lid not in lidx or not f.get("netName"):
                 continue
             net(f["netName"])["zone"] = True
-            pts = [q for ring in (f.get("path") or []) for q in path_points(ring if isinstance(ring, list) else [])]
-            if pts and "GND" in f["netName"].upper():
-                area = (max(p[0] for p in pts) - min(p[0] for p in pts)) * (max(p[1] for p in pts) - min(p[1] for p in pts))
-                planes.append({"layer": lidx[lid], "gnd_frac": round(min(1.0, area / board_area), 3), "frag": 0})
+            if "GND" in f["netName"].upper():
+                planes.append({"layer": lidx[lid], "status": "unverified", "source": "LAYER_FILL"})
 
     # 器件与焊盘
     pad_net = {}

@@ -19,7 +19,7 @@ def emit(path, value):
 
 def open_copy(client, archive, directory, mode):
     path, imported = client.import_local(archive, directory, mode)
-    session = client.open_hidden(path)
+    session = client.open_hidden(path, mode=mode)
     doc = project_documents(client, session, mode, imported["uuid"])
     require(len(doc["pcbs"]) == 1, "Smoke test requires an archive with one PCB")
     board = doc["pcbs"][0]

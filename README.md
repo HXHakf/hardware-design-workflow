@@ -25,6 +25,12 @@
 
 **一句话可以指定做到哪一步。** 比如“主控沿用原方案，辅助件你选，做到打样前预检，先别下单”。助手会查证辅助件，把需要你决定的取舍集中列出。整板任务在独立审图后按同版 BOM 和网表列出板料、外设及批量费用，等你[确认本版成本](03-schematic/easyeda-schematic-orchestrator/references/design-contract.md#同版成本复核)后再转 PCB。只想看方案时，写明“先给方案”即可。[选型与本地页授权](03-schematic/easyeda-schematic-orchestrator/references/design-contract.md) · [布线分批](05-pcb-layout/easyeda-pcb-layout/references/19-design-gate.md)
 
+## 先审布局，再布线
+
+按项目选择层数和设计方法。保存重开后展示真实摆位，本人明确同意该版布线才继续。改位、改板框或换叠层只重审受影响的决定。仅改丝印或追加铜不重复审布局。见[审核与差异](05-pcb-layout/easyeda-pcb-layout/SKILL.md#布线前停下)和[多层板操作](05-pcb-layout/easyeda-pcb-layout/references/pcb-commands.md#获取新鲜叠层)。
+
+层序来自原生物理叠层。独立离线演练覆盖 2、4、6 层正片信号层与普通通孔。自动求解只覆盖外层，内层逐段规划。其他层数、盲埋孔和负片内电层制造另验。介质厚度、阻抗和实际下单参数须核对板厂。以下示例沿用历史双层板。
+
 ## 从需求到双层板
 
 [01 需求](#01-需求) · [02 选型](#02-选型) · [03 原理图](#03-原理图) · [独立审图](#独立审图) · [04 布局](#04-布局) · [05 布线与制造](#05-布线与制造)
@@ -193,7 +199,7 @@ python3 "$pcb/scripts/epro_to_verifier.py" \
 <details>
 <summary>复跑自己的布线统计</summary>
 
-从仓库根目录传入双层板快照。命令统计指定网络的顶底层直线长度、分段、线宽和过孔数。长度不计焊盘和孔壁，不能代替时序、阻抗和 DRC 检查。带圆弧或缺失图元记录的快照会被拒绝。
+从仓库根目录传入带层序的快照。命令按物理层序统计指定网络的直线长度、分段、线宽和过孔数。长度不计焊盘和孔壁，不能代替时序、阻抗和 DRC 检查。带圆弧或缺失图元记录的快照会被拒绝。
 
 ```sh
 python3 tools/route_metrics.py "$RUN/board.json" EPD_SCLK SD_SCLK
@@ -329,7 +335,7 @@ pcb-online --help
 
 </details>
 
-实际读写使用桌面客户端的 `LCEDA-Pro` 和公开 `eda.*` API，执行前检查运行模式、可写会话、工程、图页和分支。离线编译可用 `easyeda`。双层板 Gerber 分析依赖阶段 05 锁定的 Gerbonara。
+实际读写使用桌面客户端的 `LCEDA-Pro` 和公开 `eda.*` API，执行前检查运行模式、可写会话、工程、图页和分支。离线编译可用 `easyeda`。Gerber 分析依赖阶段 05 锁定的 Gerbonara。
 
 ## 离线体验
 

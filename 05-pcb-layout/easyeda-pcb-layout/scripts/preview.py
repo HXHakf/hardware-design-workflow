@@ -10,14 +10,17 @@ import schematic_parity
 from inspection import drc_view, track_view
 from placement_copper import browser_projection
 from render_planner import render
+from layout_review import preview_record, verify_approval
 
 
 def make_preview(board_path, constraints_path, destination, native_3d=None, routes=None, drc_run=None, fab_run=None,
-                 *, netlist=None, auto_constraints=False, max_dist_mm=None, packages=None):
+                 *, netlist=None, auto_constraints=False, max_dist_mm=None, packages=None, layout_approval=None):
     if destination.exists() or destination.is_symlink():
         raise FileExistsError(f"输出目录已存在，请另选新目录：{destination}")
     board_bytes = board_path.read_bytes()
     board = read_json(board_bytes)
+    if routes is not None:
+        verify_approval(board, layout_approval, auto=True)
     constraints = read_json(constraints_path.read_bytes()) if constraints_path else None
     if constraints_path is not None and not isinstance(constraints, dict):
         raise ValueError("人工约束必须是 JSON 对象")
@@ -50,6 +53,7 @@ def make_preview(board_path, constraints_path, destination, native_3d=None, rout
             from route_review import make_review
             review = make_review(result / "routes", board_bytes, board, project, routes)
         inspection = {"source": project["source"], **track_view(board)}
+        inspection["layoutId"] = preview_record(board, b"").get("evidence", {}).get("layoutId")
         clearance = browser_projection(board, project)
         if clearance:
             inspection["landing"] = clearance
@@ -69,6 +73,9 @@ def make_preview(board_path, constraints_path, destination, native_3d=None, rout
         (result / "project.json").write_text(json.dumps(project, ensure_ascii=False, indent=2,
                                                         allow_nan=False), encoding="utf-8")
         (result / "layout.html").write_text(html, encoding="utf-8")
+        record = preview_record(board, html.encode("utf-8"))
+        (result / "layout-review.json").write_text(
+            json.dumps(record, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8")
         # Keep standalone installs and the online exporter on the same exclusive move.
         from official_support import make_available
         make_available()
@@ -86,6 +93,7 @@ def main():
     parser.add_argument("--max-dist-mm", type=float, help="自动约束的焊盘搜索半径，单位 mm")
     parser.add_argument("--native-3d", type=Path, help="同一已保存 PCB 的原生 OBJ 导出目录")
     parser.add_argument("--routes", type=Path, help="要进行离线求解和复验的焊盘对需求 JSON 数组")
+    parser.add_argument("--layout-approval", type=Path, help="本版布局审阅与自动求解决定，仅 --routes 需要")
     parser.add_argument("--drc-run", type=Path, help="capture_drc.py 生成的同版原生 DRC 目录")
     parser.add_argument("--fab-run", type=Path, help="同版 fab_preflight 采集目录，生成可定位丝印的制造审阅页")
     parser.add_argument("--out", type=Path, required=True, help="新的预览目录")
@@ -93,7 +101,8 @@ def main():
     try:
         print(make_preview(args.board, args.constraints, args.out, args.native_3d, args.routes, args.drc_run,
                            args.fab_run, netlist=args.netlist,
-                           auto_constraints=args.auto_constraints, max_dist_mm=args.max_dist_mm).resolve())
+                           auto_constraints=args.auto_constraints, max_dist_mm=args.max_dist_mm,
+                           layout_approval=args.layout_approval).resolve())
         if args.auto_constraints:
             print("已生成建议，人工复核 constraints.json 和 constraint-review.json 后再选择摆位。")
         print("逐脚网络归属一致，见 parity.json。空网名另核 NC。" if args.netlist else "仅 PCB 预览，未核对原理图网表。")
@@ -102,6 +111,8 @@ def main():
             print(f"局部布线复核 {review['status']}，报告位于 {args.out / 'routes' / 'review.json'}")
             if review["status"] != "pass":
                 parser.exit(1)
+        else:
+            print("布局待审。若要布线，先展示实际摆位并核对用户决定。见 layout-review.json。")
     except (KeyError, ValueError, TypeError, AttributeError, OSError) as error:
         parser.exit(1, f"预览生成失败：{error}\n")
     except ModuleNotFoundError as error:

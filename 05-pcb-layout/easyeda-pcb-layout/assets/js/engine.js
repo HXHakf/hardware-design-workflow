@@ -14,7 +14,7 @@
     { id: 5, key: 'mcu', title: '主控', roles: ['soc_rf', 'mcu'], hint: '靠近天线让馈线最短，再旋转到各接口朝向对应外设。晶体和去耦电容会自动跟随。' },
     { id: 6, key: 'power', title: '电源链', roles: ['dcdc', 'ldo', 'charger', 'inductor'], hint: '沿电流方向排开：输入 → 充电 → 稳压 → 负载。电感和开关稳压器远离天线、晶体和敏感传感器。' },
     { id: 7, key: 'others', title: '其余主器件', roles: ['flash', 'motor_driver', 'other'], hint: '存储器、驱动等放在所连接口附近，不要挡住主控的出线。' },
-    { id: 8, key: 'check', title: '检查与导出', roles: [], hint: '逐条处理剩余问题，看层数建议，然后导出候选位置文件进行写回前检查。' },
+    { id: 8, key: 'check', title: '检查与导出', roles: [], hint: '核对接口方向、装配和关键器件位置。导出候选不会改动原板。' },
   ];
   function stepOfRole(role) { return (STEPS.find((s) => s.roles.includes(role)) || STEPS[6]).id; }
 

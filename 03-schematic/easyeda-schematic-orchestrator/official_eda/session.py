@@ -266,13 +266,20 @@ return JSON.stringify(observed).replace(/[^\x00-\x7f]/g, c =>
         require(len(matches) == 1, "Target desktop session is missing, ambiguous or closed")
         return matches[0]
 
-    def open_hidden(self, path=None):
+    def open_hidden(self, path=None, *, mode=None):
+        # The desktop default may be ONLINE. Never let it import a local path.
+        if path is not None and mode is None:
+            mode = "offline"
+        require(mode in ("offline", "half_offline") or (path is None and mode is None),
+                "Choose a local desktop mode before opening an .eprj3 copy")
         if path is not None:
             path = Path(path).resolve(strict=True)
             require(path.is_file() and path.suffix.lower() == ".eprj3", "An existing local .eprj3 file is required")
         # Never turn an old or ambiguous session into a cleanup target, even on a failed open.
         existing = {row.get("sessionId") for row in self.sessions()}
-        options = ["--path", str(path)] if path else []
+        options = ["--mode", mode] if mode else []
+        if path:
+            options.extend(["--path", str(path)])
         value = self._request(["open", "--headless", "true", *options], timeout=45, label="open-hidden")
         require(isinstance(value, dict), "Missing hidden-session receipt")
         session, render = value.get("sessionId"), value.get("renderId")
@@ -449,7 +456,7 @@ return {projectUuid:t.projectUuid, documentUuid:t.documentUuid, tab, pane:start.
         require(archive.is_file() and archive.suffix.lower() in (".epro", ".epro2"), "Expected a local Pro archive")
         require(mode in ("offline", "half_offline"), "Archive import requires the current local run mode")
         destination.mkdir(parents=False, exist_ok=False)
-        session = self.open_hidden()
+        session = self.open_hidden(mode=mode)
         token = "workflowImport_" + uuid.uuid4().hex
         try:
             self.invoke(session, ENVIRONMENT + """
@@ -719,7 +726,7 @@ return {closed: true, unloaded: true, reopenedTabId: opened};
         digest = file_sha256(source)
         require(not require_change or digest != before_sha256, "Saved document bytes are unchanged")
         self.client.close_owned(self.target.session)
-        new = self.client.open_hidden(project)
+        new = self.client.open_hidden(project, mode=self.target.mode)
         require(new != self.target.session, "Reopen did not produce a fresh session")
         editor = Editor(self.client, replace(self.target, session=new))
         editor.activate()

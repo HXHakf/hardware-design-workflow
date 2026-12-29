@@ -8,6 +8,7 @@ import math
 from board_model import MIL, local, number, positive, region_points
 from desktop_online import require
 from route_review import point_distance, segment_distance
+from stackup import fill_net
 
 
 def _shape(points, radius=0, closed=False):
@@ -134,7 +135,7 @@ def obstacles(board):
                 elif group == "standalonePads":
                     add(row, "TH Pad" if row["layer"] == 12 else "SMD Pad", pad_shape(row))
                 elif group == "poured":
-                    parent = parents[row["pourPrimitiveId"]]
+                    named = fill_net(board, row, parents)
                     # Only materialized copper is a solid. The pour boundary can contain voids.
                     for island in row.get("pourFills") or []:
                         record = island if isinstance(island, dict) else {"source": island}
@@ -143,7 +144,7 @@ def obstacles(board):
                         solid = record.get("fill", True)
                         require(type(solid) is bool and width >= 0 and (solid or width), "Unknown pour fill")
                         geom = _shape(points if solid else points + points[:1], width/2, solid)
-                        add(row, "Fill", geom, net=parent.get("net"))
+                        add(row, "Fill", geom, net=named)
                 elif group == "fills":
                     add(row, "Fill", _shape(region_points(row["source"]), closed=True))
                 else:

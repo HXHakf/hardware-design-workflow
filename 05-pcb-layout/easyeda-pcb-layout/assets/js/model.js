@@ -91,7 +91,9 @@
         if (!Array.isArray(o.points) || o.points.length < 3) err('board.outline.points', '至少需要 3 个顶点');
         else o.points.forEach((q, i) => { if (!Array.isArray(q) || q.length !== 2 || !isNum(q[0]) || !isNum(q[1])) err(`board.outline.points[${i}]`, '必须是 [x, y]'); });
       } else err('board.outline.type', '必须是 rect、circle 或 polygon');
-      if (b.layers !== undefined && ![1, 2, 4, 6, 8].includes(b.layers)) err('board.layers', '必须是 1、2、4、6 或 8');
+      if (b.layers !== undefined && b.layers !== 1 &&
+          (!Number.isInteger(b.layers) || b.layers < 2 || b.layers > 32 || b.layers % 2))
+        err('board.layers', '需要单层或 2 到 32 的偶数铜层数');
       for (const k of ['thickness', 'track', 'space', 'via_d']) if (b[k] !== undefined && !isPos(b[k])) err(`board.${k}`, '必须为正数');
       if (b.two_sided !== undefined && typeof b.two_sided !== 'boolean') err('board.two_sided', '必须是 true 或 false');
       (b.holes || []).forEach((h, i) => { if (!isNum(h.x) || !isNum(h.y) || !isPos(h.d)) err(`board.holes[${i}]`, '需要 x、y 和正数 d'); });
@@ -598,7 +600,7 @@
           exit_pressure: m.exit.list.map((e) => ({ ref: e.ref, side: e.side, need: e.need, channels: r2(e.channels), ratio: r2(e.ratio) })),
         },
       },
-      layer_suggestion: m.layers ? { layers: m.layers.layers, reasons: m.layers.reasons } : null,
+      layer_suggestion: !p.easyeda && m.layers ? { layers: m.layers.layers, reasons: m.layers.reasons } : null,
       issues: ev.issues.map((i) => ({ severity: i.severity, check: i.check, refs: i.refs, message: i.msg, fix: i.fix })),
       unplaced_parts: ev.unplacedParts,
       unplaced_satellites: ev.unplacedSats,

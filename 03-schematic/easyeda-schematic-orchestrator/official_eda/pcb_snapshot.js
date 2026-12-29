@@ -43,6 +43,12 @@ async function silk(obj, kind) {
 
 const sourceBefore = await sourceDigest();
 const layers = list(await pcb.pcb_Layer.getAllLayers(), "layers");
+// Older desktop builds can still produce a two-sided placement snapshot.
+let stackup = null;
+if (typeof pcb.pcb_Layer.getStackup === "function") {
+  try { stackup = await pcb.pcb_Layer.getStackup() ?? null; }
+  catch { stackup = null; }
+}
 const components = await ordered(list(await pcb.pcb_PrimitiveComponent.getAll(), "components"), component);
 const footprintPadSources = {};
 function footprintGeometry(source, uuid) {
@@ -94,7 +100,8 @@ const polygon = (p, fields) => ({...state(p, "PrimitiveId Layer LineWidth Primit
 const pours = list(await pcb.pcb_PrimitivePour.getAll(), "pours").map(p =>
   polygon(p, "Net PourFillMethod PreserveSilos PourName PourPriority"));
 const poured = list(await pcb.pcb_PrimitivePoured.getAll(), "poured").map(p =>
-  state(p, "PrimitiveId PourPrimitiveId Layer PourFills"));
+  ({...state(p, "PrimitiveId PourPrimitiveId Layer PourFills"),
+    ...(typeof p.getState_Net === "function" ? {net: p.getState_Net()} : {})}));
 const fills = list(await pcb.pcb_PrimitiveFill.getAll(), "fills").map(p => polygon(p, "Net FillMode"));
 const regions = list(await pcb.pcb_PrimitiveRegion.getAll(), "regions").map(p => polygon(p, "RuleType RegionName"));
 const standalonePads = list(await pcb.pcb_PrimitivePad.getAll(), "standalone pads").map(padState);
@@ -104,5 +111,5 @@ const nets = list(await pcb.pcb_Net.getAllNetsName(), "nets");
 const canvasOrigin = await pcb.pcb_Document.getCanvasOrigin();
 const sourceAfter = await sourceDigest();
 if (sourceBefore !== sourceAfter) throw Error("PCB source changed during snapshot");
-return {sourceBodySha256: sourceBefore, layers, components, outline, otherPolylines, silkscreen, footprintPadSources,
+return {sourceBodySha256: sourceBefore, layers, stackup, components, outline, otherPolylines, silkscreen, footprintPadSources,
   standalonePads, lines, arcs, vias, regions, pours, poured, fills, designRules, netRules, nets, canvasOrigin};

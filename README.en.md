@@ -181,6 +181,8 @@ python3 "$pcb/scripts/epro_to_verifier.py" \
 
 ## 05 Routing and fabrication
 
+Show the saved layout and wait for explicit permission to route that revision. See [layout review](05-pcb-layout/easyeda-pcb-layout/SKILL.md#布线前停下). The local bridge fixture has been checked on 2, 4 and 6 copper layers with through vias. Plan inner signals segment by segment. Verify the actual fabrication profile with the board house. Blind and buried vias, negative planes and other layer counts need separate validation.
+
 [![R19 track replay and layer separation](examples/epd73-r19/media/routing.gif)](https://hxhakf.github.io/hardware-design-workflow/?lang=en)
 
 **Route replay** · Existing segments are grouped by net for illustration. In the [interactive view](https://hxhakf.github.io/hardware-design-workflow/?lang=en), choose Clocks to compare the two paths.
@@ -193,7 +195,7 @@ python3 "$pcb/scripts/epro_to_verifier.py" \
 <details>
 <summary>Measure your own routes</summary>
 
-From the repository root, pass a two-layer board snapshot. The tool reports per-layer straight lengths, segments, widths and via counts. Lengths exclude pads and via barrels. Validate timing, impedance and DRC separately. Snapshots with arcs or missing routing evidence are rejected.
+From the repository root, pass a board snapshot with its physical copper order. The tool reports per-layer straight lengths, segments, widths and via counts. Lengths exclude pads and via barrels. Validate timing, impedance and DRC separately. Snapshots with arcs or missing routing evidence are rejected.
 
 ```sh
 python3 tools/route_metrics.py "$RUN/board.json" EPD_SCLK SD_SCLK

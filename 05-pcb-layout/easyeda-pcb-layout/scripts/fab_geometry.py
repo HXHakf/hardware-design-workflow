@@ -1,4 +1,4 @@
-"""Inspect native EasyEDA two-layer fabrication files in their exported coordinate system."""
+"""Inspect positive native copper artwork and through drills in the exported coordinates."""
 from bisect import bisect_left, bisect_right
 from collections import Counter
 from hashlib import sha256
@@ -17,6 +17,7 @@ from gerbonara.utils import MM
 
 from board_model import MIL
 from fab_silk import SilkLayer
+from stackup import copper_stack, copper_id, stack_info, through_only
 from writeback import indexed, number, require
 
 
@@ -44,7 +45,13 @@ def native_layers(data, entries):
             entry = files[name]
             require(len(raw) == entry['size'] and sha256(raw).hexdigest() == entry['sha256'], f'{name} 摘要不符')
             ext = Path(name).suffix[1:].lower()
-            if ext not in LAYER_NAMES and ext != 'drl' and entry.get('kind') not in ('gerber', 'drill'):
+            inner = re.fullmatch(r'g([1-9]\d*)', ext)
+            if inner:
+                require(int(inner[1]) <= 30, f'{name} 内层号超出支持范围')
+            if not inner and re.search(r'inner|internal|\.gp?\d+$', name, re.I):
+                problems.append(f'无法识别的内层文件 {name}，需核对层序及极性')
+                continue
+            if not inner and ext not in LAYER_NAMES and ext != 'drl' and entry.get('kind') not in ('gerber', 'drill'):
                 continue
             source = raw.decode('utf-8-sig')
             with warnings.catch_warnings(record=True) as caught:
@@ -61,14 +68,21 @@ def native_layers(data, entries):
                 else:
                     require(source.rstrip().endswith('M02*'), f'{name} 缺少 Gerber 文件结束指令')
                     parsed = SilkLayer.from_native(source) if ext in ('gto', 'gbo') else GerberFile.from_string(source)
-                    if ext in LAYER_NAMES:
+                    if ext in LAYER_NAMES or inner:
                         require(ext not in layers, f'{ext} 有多个候选层')
-                        require(f'G04 Layer: {LAYER_NAMES[ext]}*' in source.splitlines(),
+                        expected = 'InnerLayer' + inner[1] if inner else LAYER_NAMES[ext]
+                        require(re.findall(r'(?m)^G04 Layer: ([^*\r\n]+)\*\s*$', source) == [expected],
                                 f'{name} 内部层标识与文件用途不一致')
+                        config = re.findall(r'(?m)^G04 Layer Configs: ([\d, ]+)\*\s*$', source)
+                        require(len(config) <= 1, f'{name} 层序记录重复')
+                        if config:
+                            parsed.workflow_stack = [i for i in map(int, config[0].split(',')) if copper_id(i)]
+                        areas = re.findall(r'(?m)^G04 Copper Areas: (\d+)\*\s*$', source)
+                        parsed.workflow_areas = int(areas[0]) if len(areas) == 1 else None
+                        parsed.workflow_regions = bool(re.search(
+                            r'G04 Copper Start\*.*?G36\*.*?G37\*.*?G04 Copper End\*', source, re.S))
                         require(parsed.import_settings.unit == MM, f'{name} 实际单位与毫米导出配置不同')
                         layers[ext] = parsed
-                    elif re.search(r'inner|internal|\.gp?\d+$', name, re.I):
-                        problems.append(f'额外内层文件 {name} 需要核对叠层')
             for warning in caught:
                 message = str(warning.message)
                 # Native exporter writes the explicit absolute-mode G90 after the Excellon header.
@@ -92,7 +106,7 @@ def feature(a, b, width=0, plated=None):
     return (a, b, width, plated)
 
 
-def compare_features(expected, actual, exact, label, *, size_tolerance=SIZE_MM):
+def compare_features(expected, actual, exact, label, *, size_tolerance=SIZE_MM, rounded_mm=False):
     # Use centre X for range lookup, including vertical / reversed strokes.
     centres = sorted(((a[0]+b[0])/2, i) for i, (a, b, _, _) in enumerate(actual))
     xs = [x for x, _ in centres]
@@ -101,7 +115,10 @@ def compare_features(expected, actual, exact, label, *, size_tolerance=SIZE_MM):
         x = (a[0]+b[0])/2
         for _, i in centres[bisect_left(xs, x-XY_MM):bisect_right(xs, x+XY_MM)]:
             p, q, width, metal = actual[i]
-            if i in used or metal != plated or abs(w-width) > size_tolerance:
+            # Some native exports quantize the circular via aperture to 0.001 mm.
+            # Accept only the corresponding rounded value, never a blanket wider tolerance.
+            quantized = rounded_mm and abs(width-round(w, 3)) < 1e-9
+            if i in used or metal != plated or (abs(w-width) > size_tolerance and not quantized):
                 continue
             if (near_point(a, p) and near_point(b, q)) or (near_point(a, q) and near_point(b, p)):
                 used.add(i)
@@ -293,9 +310,34 @@ def drill_check(board, drills):
 
 def track_check(board, layers):
     matched = 0
-    pads_per_layer = {}
-    require(all(line.get('layer') in (1, 2) for line in board['copper']['lines']), '含未核对的内层走线')
-    for layer_id, ext in [(1, 'gtl'), (2, 'gbl')]:
+    pads_per_layer, vias_per_layer = {}, {}
+    rows = copper_stack(board)
+    order = [row['id'] for row in rows]
+    names = ['gtl', *(f'g{i}' for i in range(1, len(rows)-1)), 'gbl']
+    require(all(row['type'] == 'SIGNAL' for row in rows), '内电层需按原生分区与实际实铜另验，不作普通信号层放行')
+    require(all(line.get('layer') in order for line in board['copper']['lines']), '走线层与物理层序冲突')
+    legacy_drills = (len(rows) == 2 and board.get("capture", {}).get("backend") != "lceda-pro"
+                     and all("viaType" not in v and "diameter" not in v and not v.get("designRuleBlindViaName")
+                             for v in board["copper"]["vias"]))
+    if not legacy_drills:
+        through_only(board)
+    vias = []
+    for via in ([] if legacy_drills else board['copper']['vias']):
+        p = mil_point(via['x'], via['y'])
+        require(number(via["diameter"]) > number(via["holeDiameter"]) > 0, "无效的通孔外径或内径")
+        vias.append((via['primitiveId'], feature(p, p, number(via['diameter']) * MIL)))
+    for layer_id, ext in zip(order, names):
+        if len(rows) > 2:
+            require(getattr(layers[ext], 'workflow_stack', None) == order,
+                    f'{ext.upper()} 缺少与本版一致的原生层序')
+        boundaries = {p["primitiveId"] for p in board["copper"].get("pours", []) if p["layer"] == layer_id}
+        materialized = {p.get("pourPrimitiveId") for p in board["copper"].get("poured", [])
+                        if p["layer"] == layer_id and p.get("pourFills")}
+        if boundaries or materialized:
+            require(boundaries == materialized and layers[ext].workflow_areas and layers[ext].workflow_regions,
+                    f'{ext.upper()} 铺铜边框、重建填充或实际光绘铜区缺失')
+        elif getattr(layers[ext], "workflow_areas", None):
+            require(False, f'{ext.upper()} 光绘包含未登记的铜区')
         expected = []
         for line in board['copper']['lines']:
             if line['layer'] == layer_id:
@@ -309,17 +351,42 @@ def track_check(board, layers):
                 if pad['layer'] == layer_id or (pad['layer'] == 12 and pad.get('metallization') is True):
                     p = mil_point(pad['x'], pad['y'])
                     pads.append((f"{comp['designator']}.{pad['padNumber']}", feature(p, p)))
-        actual, flashes = [], []
+        actual, flashes, annuli = [], [], []
         for obj in layers[ext].objects:
             if isinstance(obj, Flash) and obj.polarity_dark:
                 flash = obj.converted(MM)
                 flashes.append(feature((flash.x, flash.y), (flash.x, flash.y)))
+                if isinstance(flash.aperture, CircleAperture):
+                    p = (flash.x, flash.y)
+                    annuli.append(feature(p, p, flash.aperture.equivalent_width(MM)))
             if isinstance(obj, Line) and isinstance(obj.aperture, CircleAperture) and obj.polarity_dark:
                 line = obj.converted(MM)
                 actual.append(feature(line.p1, line.p2, line.aperture.equivalent_width(MM)))
         matched += compare_features(expected, actual, False, ext.upper()+' 直线')
         pads_per_layer[ext] = compare_features(pads, flashes, False, ext.upper()+' 焊盘中心')
-    return {'matchedStraightTracks': matched, 'matchedPadCentres': pads_per_layer}
+        vias_per_layer[ext] = compare_features(vias, annuli, False, ext.upper()+' 通孔铜环',
+                                               rounded_mm=board.get("capture", {}).get("backend") == "lceda-pro")
+    return {'matchedStraightTracks': matched, 'matchedPadCentres': pads_per_layer,
+            'matchedViaFlashes': None if legacy_drills else vias_per_layer, 'layerMap': dict(zip(names, order))}
+
+
+def empty_mask_expected(board, side):
+    """Accept an empty, present mask only for a pad-free side with verified tenting."""
+    if (board.get("standalonePads") != [] or board.get("otherPolylines") != [] or
+            any(p.get("layer") not in (1, 2) or p["layer"] == side
+                for c in board["components"] for p in c["pads"])):
+        return False
+    rules = board.get("rules") or {}
+    cfg = (rules.get("configuration") or {}).get("config", {}).get("Expansion", {})
+    defaults = [r for r in cfg.get("Solder Mask Expansion", {}).values() if r.get("isSetDefault") is True]
+    if rules.get("source") != "live" or len(defaults) != 1 or defaults[0].get("unit") != "mm":
+        return False
+    key = "viaToplayerExpansion" if side == 1 else "viaBottomlayerExpansion"
+    expansion = defaults[0].get("form", {}).get(key)
+    return type(expansion) in (int, float) and all(
+        "solderMaskExpansion" in v and v["solderMaskExpansion"] is None
+        and type(v.get("diameter")) in (int, float) and v["diameter"] * MIL + 2 * expansion <= 0
+        for v in board["copper"]["vias"])
 
 
 def inspect_gerber(data, entries, board, images=None):
@@ -331,13 +398,23 @@ def inspect_layers(parsed, member_count, board, images=None):
     problems = list(parse_issues)
     result = {'members': member_count, 'layers': {k: len(v.objects) for k, v in layers.items()},
               'drillPrograms': len(drills), 'notices': notices, 'issues': problems}
-    if board.get('copperLayers') != 2:
-        problems.append('此检查配置适用于双层板，需另核实际铜层叠层和钻孔跨度')
+    result['stack'] = stack_info(board)
+    result['scope'] = '板框、直线、焊盘中心、通孔铜环和钻孔几何。未证明实铜连通、阻抗或板厂层压参数。'
     required = {'gtl', 'gbl', 'gts', 'gbs', 'gko'}
+    required.update(f'g{i}' for i in range(1, len(result['stack']['layers'])-1))
+    for ext in layers:
+        if re.fullmatch(r'g\d+', ext) and ext not in required:
+            problems.append(f'额外内层 {ext.upper()} 与物理叠层不符')
+    if board['copper'].get('arcs'):
+        problems.append('含圆弧走线，需补核圆弧对应关系')
     for silk in board.get('silk', []):
         if (silk.get('visible') is True or silk.get('keyVisible') is True) and silk.get('Layer') in (3, 4):
             required.add({3: 'gto', 4: 'gbo'}[silk['Layer']])
     for ext in sorted(required):
+        if ext in ('gts', 'gbs') and ext in layers and not layers[ext].objects and empty_mask_expected(
+                board, 1 if ext == 'gts' else 2):
+            result.setdefault("emptyMasks", []).append(ext)
+            continue
         if ext not in layers or not layers[ext].objects:
             problems.append(f'缺少有效的 {ext.upper()} 层图形')
     for key, check in [('outline', lambda: outline_check(board, layers['gko'])),
