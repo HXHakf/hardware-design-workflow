@@ -12,6 +12,9 @@
   const mirrorX = data.outline.length ? (xMin + xMax) / 2 : centreX;
   const kinds = [
     ['铜', 'gtl', 'gbl', true], ['阻焊开窗', 'gts', 'gbs', false],
+    ...Object.keys(data.counts).filter(k => /^g\d+$/.test(k))
+      .sort((a,b) => Number(a.slice(1))-Number(b.slice(1)))
+      .map(k => ['内层 ' + k.slice(1), k, k, false]),
     ['焊膏', 'gtp', 'gbp', false], ['丝印', 'gto', 'gbo', true],
     ['板框', 'gko', 'gko', true], ['钻孔 / 槽孔', 'drl', 'drl', true],
   ];

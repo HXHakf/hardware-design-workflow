@@ -17,6 +17,59 @@ def write_new(path, value):
         stream.write("\n")
 
 
+def increase_layers(board, count, folder, copy, decision, executable=None):
+    """Change only the copper inventory on the specified local project copy."""
+    from official_board import source_file, save_pcb, reopen_pcb
+    from official_eda.pcb import check_drc, set_copper_count
+    from stackup import copper_stack, stack_info, through_only, valid_count
+    from verify_route_copper import require_copper_inventory
+    from writeback import check_readback
+
+    ctx = board["capture"]
+    require(ctx.get("mode") in ("offline", "half_offline") and ctx.get("projectPath")
+            and not copy.is_symlink() and copy.resolve(strict=True) == Path(ctx["projectPath"]).resolve(strict=True)
+            and not board.get("partial"), "仅在明确指定并核对过的完整本地副本增加层数")
+    require(valid_count(count) and count > board["copperLayers"] and decision.strip(),
+            "需增加到目标偶数层，引用本次叠层及费用决定。此操作不能降层。")
+    require_copper_inventory(board)
+    through_only(board)
+    previous = copper_stack(board)
+    folder.mkdir(parents=True, exist_ok=False, mode=0o700)
+    write_new(folder / "request.json", dict(count=count, decision=decision, before=content_fingerprint(board)))
+    with board_editor(board, folder / "official", executable, writable=True) as editor:
+        from official_eda.session import file_sha256
+        source = source_file(editor.target)
+        initial = file_sha256(source)
+        fresh = bound_snapshot(editor, board)
+        same_snapshot(board, fresh)
+        def verify(other):
+            require(other["copperLayers"] == count and not other["partial"], "层数变更未完整回读")
+            check_readback(board, {**other, **{k: board.get(k) for k in
+                           ("copperLayers", "layerInventory", "stackup")}}, {})
+        set_copper_count(editor, len(previous), count, fresh["capture"]["sourceBodySha256"])
+        updated = bound_snapshot(editor, board)
+        write_new(folder / "before-save.json", updated)
+        verify(updated)
+        # The editor can report the *old* physical stack until the file is reopened.
+        saved, updated = save_pcb(editor, updated)
+        write_new(folder / "saved.json", saved)
+        editor, receipt = reopen_pcb(editor, source, initial, updated, require_change=True)
+        write_new(folder / "reopen.json", receipt)
+        after = bound_snapshot(editor, board)
+        write_new(folder / "after-reload.json", after)
+        verify(after)
+        old = [(r["id"], r["type"]) for r in previous]
+        current = [(r["id"], r["type"]) for r in copper_stack(after) if r["id"] in dict(old)]
+        require(old == current, "原铜层被重排、删除或更改用途")
+        drc = check_drc(editor)
+        write_new(folder / "drc.json", drc)
+        same_snapshot(after, bound_snapshot(editor, board))
+        result = dict(stack=stack_info(after), drcPassed=drc["review"]["passed"], layoutReviewRequired=True,
+                      scope="只核实铜层与原图元。介质、阻抗、成品厚度及下单叠层仍需对照板厂。")
+        write_new(folder / "result.json", result)
+        return result
+
+
 def take_snapshot(args):
     from official_eda.pcb_snapshot import capture_board
     from official_eda.session import Editor, LCEDA, Target
@@ -32,7 +85,7 @@ def take_snapshot(args):
         session = args.session
         if args.open_local:
             require(not args.session and args.project_path, "--open-local requires a local path and no existing session")
-            session = cli.open_hidden(args.project_path)
+            session = cli.open_hidden(args.project_path, mode=args.mode)
         editor = Editor(cli, Target(session, args.mode, args.project_uuid, args.doc_uuid, "pcb",
                                    args.project_path, args.branch_uuid, args.project_name))
         if args.open_local:
@@ -116,6 +169,12 @@ def main():
     snapshot.add_argument("--open-public-default", action="store_true",
                           help="Open a fresh CLI-owned editor for a saved PCB in a personal online project")
     snapshot.add_argument("--out", type=Path, required=True)
+    layers = sub.add_parser("increase-layers", help="按已确认的层数与工艺在指定本地副本加层，保存重开核对")
+    layers.add_argument("--board", type=Path, required=True)
+    layers.add_argument("--local-copy", type=Path, required=True)
+    layers.add_argument("--count", type=int, required=True)
+    layers.add_argument("--decision-ref", required=True)
+    layers.add_argument("--out", type=Path, required=True)
     for action in ("export", "assembly", "variant-capture", "dfm", "local-dfm"):
         cmd = sub.add_parser(action)
         cmd.add_argument("--board", type=Path, required=True)
@@ -140,6 +199,10 @@ def main():
             take_snapshot(args)
         else:
             board = read_json(args.board.read_bytes())
+            if args.action == "increase-layers":
+                result = increase_layers(board, args.count, args.out, args.local_copy, args.decision_ref, args.lceda)
+                print(json.dumps(result, ensure_ascii=False))
+                return 0 if result["drcPassed"] else 2
             if args.action == "export":
                 result = export(board, args.kind, args.out, args.lceda, args.evidence)
                 write_new(args.out.with_name(args.out.name + ".json"), result)

@@ -98,6 +98,24 @@ def check_drc(editor, *, receipt=None):
     return {"context": raw["context"], "official": raw["result"], "review": drc_report(raw["result"])}
 
 
+def create_signal_pour(editor, net, layer, outline, source_hash):
+    """Create a solid positive boundary. Materialization is a separate, checked operation."""
+    require(isinstance(net, str) and net.strip() and type(layer) is int and source_hash
+            and isinstance(outline, list) and outline, "Missing native board polygon or net")
+    return editor.invoke(SOURCE_MATCH + """
+const row = (await eda.pcb_Layer.getAllLayers()).find(r => r.id === input.layer);
+if (!row || row.type !== "SIGNAL" || ![1,2].includes(row.layerStatus) || row.locked)
+  throw Error("Expected an enabled, unlocked signal layer");
+const shape = eda.pcb_MathPolygon.createPolygon(input.outline);
+if (!shape) throw Error("Missing native outline polygon");
+const pour = await eda.pcb_PrimitivePour.create(input.net,input.layer,shape,'solid',false);
+if (!pour?.getState_PrimitiveId() || pour.getState_Layer() !== input.layer ||
+    pour.getState_Net() !== input.net) throw Error("Pour identity mismatch");
+return {primitiveId:pour.getState_PrimitiveId(),layer:input.layer,net:input.net};
+""", {"outline": outline, "net": net, "layer": layer, "beforeSource": source_hash},
+        label="create-signal-pour", mutation=True)["result"]
+
+
 def rebuild_pours(editor, pours, source_hash):
     require(pours and len({p["primitiveId"] for p in pours}) == len(pours)
             and all(p["primitiveId"] and p["net"] and type(p["layer"]) is int for p in pours),
@@ -172,14 +190,55 @@ return observed;
     return result["result"]
 
 
+def set_copper_count(editor, before, count, source_hash):
+    """Expand an explicitly selected local copy. Never remove a layer or assume a physical profile."""
+    require(editor.target.mode in ("offline", "half_offline") and editor.target.project_path
+            and type(before) is int and type(count) is int and 2 <= before < count <= 32
+            and not (count % 2 or before % 2) and source_hash, "Expected an increase on a local copy")
+    return editor.invoke(SOURCE_MATCH + """
+const api = eda.pcb_Layer;
+if (await api.getTheNumberOfCopperLayers() !== input.before)
+  throw Error("Native layer count changed");
+if (await api.setTheNumberOfCopperLayers(input.count) !== true ||
+    await api.getTheNumberOfCopperLayers() !== input.count)
+  throw Error("Layer change not confirmed");
+return await api.getStackup();
+""", {"before": before, "count": count, "beforeSource": source_hash},
+        label="pcb-layers", mutation=True)["result"]
+
+
+def create_via(editor, via, source_hash):
+    """One ordinary plated through via. Blind/buried vias require a verified span."""
+    require(isinstance(via.get("net"), str) and via["net"].strip() and source_hash
+            and set(via) == {"net", "x", "y", "holeDiameter", "diameter"}
+            and all(_finite(via[k]) for k in ("x", "y", "diameter", "holeDiameter"))
+            and 0 < via["holeDiameter"] < via["diameter"], "Invalid through via")
+    return editor.invoke(SOURCE_MATCH + """
+const v = input.shape, api = eda.pcb_PrimitiveVia;
+const created = await api.create(v.net, v.x, v.y, v.holeDiameter, v.diameter, 0, null, null, false);
+const id = created?.getState_PrimitiveId();
+if (!id) throw Error("No via ID returned");
+const actual = await api.get(id);
+if (actual?.getState_PrimitiveId() !== id || actual.getState_ViaType() !== 0 ||
+    actual.getState_Net() !== v.net || actual.getState_DesignRuleBlindViaName())
+  throw Error("Through via identity mismatch");
+return {primitiveId:id, net:v.net, viaType:0, x:actual.getState_X(), y:actual.getState_Y(),
+        diameter:actual.getState_Diameter(), holeDiameter:actual.getState_HoleDiameter()};
+""", {"shape": via, "beforeSource": source_hash}, label="pcb-through-via", mutation=True)["result"]
+
+
 def create_track(editor, track, source_hash):
-    require(isinstance(track.get("net"), str) and track["net"] and track.get("layer") in (1, 2)
+    require(isinstance(track.get("net"), str) and track["net"] and type(track.get("layer")) is int
+            and (track["layer"] in (1, 2) or 15 <= track["layer"] <= 44) and source_hash
             and all(_finite(track.get(k)) for k in ("startX", "startY", "endX", "endY", "lineWidth"))
             and track["lineWidth"] > 0 and (track["startX"], track["startY"]) != (track["endX"], track["endY"]),
             "Unverified PCB track params")
     result = editor.invoke(SOURCE_MATCH + """
 const api = eda.pcb_PrimitiveLine;
 const a = input.shape;
+const layer = (await eda.pcb_Layer.getAllLayers()).filter(l => l.id === a.layer);
+if (layer.length !== 1 || layer[0].type !== "SIGNAL" || ![1, 2].includes(layer[0].layerStatus) || layer[0].locked)
+  throw Error("Inactive, locked or non-signal layer");
 const created = await api.create(a.net, a.layer, a.startX, a.startY, a.endX, a.endY, a.lineWidth, false);
 const id = created?.getState_PrimitiveId();
 if (!id) throw Error("No track ID returned");
@@ -199,10 +258,12 @@ def delete_tracks(editor, ids, source_hash):
     return editor.invoke(SOURCE_MATCH + """
 const api = eda.pcb_PrimitiveLine;
 const ids = input.ids;
+const active = (await eda.pcb_Layer.getAllLayers()).filter(l =>
+  l.type === "SIGNAL" && [1,2].includes(l.layerStatus) && !l.locked).map(l => l.id);
 for (const id of ids) {
   const line = await api.get(id);
   if (line?.getState_PrimitiveId() !== id || line.getState_PrimitiveLock() !== false ||
-      ![1,2].includes(line.getState_Layer()) || !line.getState_Net())
+      !active.includes(line.getState_Layer()) || !line.getState_Net())
     throw Error("Track absent, locked or outside the approved signal layers: " + id);
 }
 if (await api.delete(ids) !== true) throw Error("Native track delete was not confirmed");

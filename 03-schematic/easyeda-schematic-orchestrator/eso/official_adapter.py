@@ -126,7 +126,7 @@ class OfficialSchematic:
                 if any(row.get("status") == "alive" and row.get("path") and
                        Path(row["path"]).resolve() == path for row in self.client.sessions()):
                     raise Refused("local project is already open; verify and release the other editor first")
-            session = self.window or (self.client.open_hidden(self.project_path) if self.project_path else None)
+            session = self.window or (self.client.open_hidden(self.project_path, mode=self.mode) if self.project_path else None)
             pin = Target(session, self.mode, project, doc, "schematic", self.project_path, self.branch,
                          target.get("project_name"))
             editor = Editor(self.client, pin)

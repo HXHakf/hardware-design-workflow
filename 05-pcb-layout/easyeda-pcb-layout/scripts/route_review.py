@@ -7,6 +7,8 @@ import os
 import subprocess
 
 from board_model import fields, intersects, point, positive, text
+from stackup import copper_id, signal_layers
+from desktop_online import read_json
 
 
 def write_json(path, data):
@@ -14,7 +16,7 @@ def write_json(path, data):
 
 
 def requests_from(path):
-    items = json.loads(path.read_bytes())
+    items = read_json(path.read_bytes())
     if not isinstance(items, list) or not items:
         raise ValueError("布线需求应为至少包含一对焊盘的 JSON 数组")
     seen = set()
@@ -24,8 +26,8 @@ def requests_from(path):
                          "stepMil", "maxDetourMil", "maxStates"}, where)
         if (type(request.get("schemaVersion")) is not int or request["schemaVersion"] != 1
                 or request.get("units") != "mil" or type(request.get("layer")) is not int
-                or request["layer"] not in (1, 2)):
-            raise ValueError(f"{where} 需要 schemaVersion 1、mil 和顶层 1 或底层 2")
+                or not copper_id(request["layer"])):
+            raise ValueError(f"{where} 需要 schemaVersion 1、mil 和原生铜层 ID")
         for key in ("from", "to", "net"):
             text(request.get(key), f"{where}.{key}")
         positive(request.get("widthMil"), f"{where}.widthMil")
@@ -118,6 +120,12 @@ def check_spacing(routes, board):
 
 def make_review(directory, board_bytes, board, project, requests_path):
     requests = requests_from(requests_path)
+    allowed = signal_layers(board)
+    for request in requests:
+        if request["layer"] not in allowed:
+            raise ValueError("布线要求指向未启用、锁定或非信号层")
+        if request["layer"] not in (1, 2):
+            raise ValueError("当前外部焊盘对求解器只支持表层。内层可按已审布局逐段写线并使用通孔。")
     directory.mkdir()
     (directory / "board.json").write_bytes(board_bytes)
     board_hash = sha256(board_bytes).hexdigest()

@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 from board_model import fingerprint, project_from_dump, silk_inventory
+from stackup import fill_net
 from desktop_online import Refused, assert_target, read_json, require
 from official_board import board_editor, bound_snapshot, official_capture, reopen_pcb, same_context, same_snapshot, save_pcb, source_file
 from official_support import make_available
@@ -100,12 +101,7 @@ def copper_nets(board):
                     continue
             net = item.get("net")
             if kind == "poured" and (official or "pourPrimitiveId" in item):
-                parent = parents.get(item.get("pourPrimitiveId"))
-                require(parent is not None and parent.get("layer") == item["layer"],
-                        "unidentified native parent pour or different fill layer; cannot exclude pad attachment")
-                require(net is None or net == parent.get("net"),
-                        "native pour and fill nets disagree; cannot exclude pad attachment")
-                net = parent.get("net")
+                net = fill_net(board, item, parents)
             require(isinstance(net, str) and net.strip(), f"unidentified net on {kind}; cannot exclude pad attachment")
             result.add(net)
     return result
@@ -349,7 +345,7 @@ def check_readback(board, observed, completed):
     for ref, comp in components.items():
         verify_component(comp, fresh[ref], completed.get(ref))
     for field in ("outline", "rules", "copperLayers", "routedLines", "availability", "copper", "componentsAvailability",
-                  "boardCutouts", "otherPolylines", "standalonePads", "layerInventory", "canvasOrigin", "nets"):
+                  "boardCutouts", "otherPolylines", "standalonePads", "layerInventory", "stackup", "canvasOrigin", "nets"):
         assert_equal(board.get(field), observed.get(field), "board." + field)
     # Native text attached to a moved component follows host text-orientation
     # rules. Preserve every other silk attribute, including manual text.

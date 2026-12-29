@@ -383,8 +383,17 @@
       if (ev.unplacedParts.length) box.append(h('p', {}, t('check_unplaced', { n: ev.unplacedParts.length, refs: ev.unplacedParts.join('、') })));
       else if (!n.P0 && !n.P1) box.append(h('p', { class: 'ok-line' }, '✓ ', t('check_ready')));
       else box.append(h('p', {}, t('check_blocking', { n: n.P0 + n.P1 })));
-      const L = ev.metrics.layers;
-      box.append(h('p', {}, h('strong', {}, t('check_layers', { n: L.layers })), ...L.reasons.map((r) => h('span', { class: 'muted block small' }, '· ', r))));
+      const L = ev.metrics.layers, stack = App.inspection?.stack;
+      if (stack) {
+        const label = stack.status === 'unverified' ? '叠层待核' : '当前 ' + stack.copperLayers + ' 层';
+        const id = App.inspection.layoutId;
+        box.append(h('p', {}, h('strong', {}, label),
+          h('span', {class:'muted block small'}, id && LP.routes.matchesPlacement(App, App.p.source)
+            ? '原始摆位 ' + id.slice(0, 10) + ' · 布线前须本人确认'
+            : '以保存重开后回读的摆位为准')));
+      } else {
+        box.append(h('p', {}, h('strong', {}, t('check_layers', { n: L.layers })), ...L.reasons.map((r) => h('span', { class: 'muted block small' }, '· ', r))));
+      }
       box.append(h('div', { class: 'btn-row' },
         h('button', { class: 'primary', onclick: () => App.exportJSON() }, t('export_json_short')),
         h('button', { onclick: () => this.exportPNG() }, t('export_png_short'))));
@@ -406,6 +415,7 @@
       const box = $('#metrics');
       box.innerHTML = '';
       for (const r of rows) {
+        if (r.k === 'layers' && App.inspection?.stack) continue;
         const badCrit = m.critical.items.filter((x) => !x.ok);
         const critList = () => {
           const fmt = (x) => x.unplaced ? t('m_critical_unplaced', { name: x.name }) : t(x.kind === 'net' ? 'm_critical_net' : 'm_critical_sat', { name: x.name, v: f1(x.value), limit: x.limit });

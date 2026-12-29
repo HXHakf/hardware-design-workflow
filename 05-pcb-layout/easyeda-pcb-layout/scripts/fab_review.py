@@ -13,6 +13,7 @@ ASSETS = Path(__file__).resolve().parents[1] / 'assets'
 # Paint order, starting at the bottom of the drawing.
 LAYER_STYLES = {
     'gtl': '#f1b768', 'gbl': '#f1b768', 'gts': '#44d8af', 'gbs': '#44d8af',
+    **{f'g{i}': ('#57beb7' if i % 2 else '#cf97fb') for i in range(1, 31)},
     'gtp': '#bfaaff', 'gbp': '#bfaaff', 'gto': '#e3ecef', 'gbo': '#e3ecef',
     'gko': '#81a9b7', 'drl': '#648ec4',
 }

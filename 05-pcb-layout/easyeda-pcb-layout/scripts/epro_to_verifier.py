@@ -13,6 +13,7 @@ import sys
 import zipfile
 
 from epro_import import import_epro
+from stackup import valid_count
 from desktop_online import read_json, require
 from render_verifier import render
 from verifier_checks import power_nets
@@ -127,8 +128,9 @@ def build_layout_project(pack: dict, name: str, verify_override: dict | None = N
         }
 
     raw_layers_val = pack.get("layers")
-    raw_layers = len(raw_layers_val) if isinstance(raw_layers_val, list) else int(raw_layers_val or 2)
-    layers = next((c for c in (1, 2, 4, 6, 8) if raw_layers <= c), 8)
+    layers = len(raw_layers_val) if isinstance(raw_layers_val, list) else raw_layers_val
+    if type(layers) is not int or (layers != 1 and not valid_count(layers)):
+        raise ValueError("铜层数缺失或不支持，不能自动改成其他层数")
     raw_parts = pack.get("parts") or []
     two_sided = any(p.get("side") == "bottom" for p in raw_parts)
 

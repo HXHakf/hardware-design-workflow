@@ -52,7 +52,11 @@ def check_quality(scripts, quality, folder):
         required = "unverified" if unverified else "mismatch" if mismatch else "matched"
         if (result["sourceStatus"] != required
                 or result["partsReconstructed"] is not (not mismatch and "parts" not in data)
-                or result["reviewNeeded"] is not bool(mismatch)
+                # This fixture only contains a signal trace. Source parity cannot verify its reference plane.
+                or result["reviewNeeded"] is not True
+                or result["groundPlane"]["level"] != "未验证"
+                or result["groundPlane"]["value"] is not None
+                or result["geometryTargetMet"] is not True
                 or result["assemblyStatus"] != ("review" if mismatch else "screen_clear")
                 or result["inputs"]["native_board"] != hashlib.sha256(source.read_bytes()).hexdigest()
                 or (mismatch and mismatch not in result["sourceDifferences"])):

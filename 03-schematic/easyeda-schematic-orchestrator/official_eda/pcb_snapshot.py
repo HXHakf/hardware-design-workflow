@@ -218,7 +218,7 @@ def project_snapshot(response, target):
                "projectPath": str(target.project_path) if target.project_path else None,
                "sourceBodySha256": raw["sourceBodySha256"], "consistency": "document-source-before-after"}
     issues = []
-    other = [p for p in raw["otherPolylines"] if p["layer"] in (1, 2) and p.get("net")]
+    other = [p for p in raw["otherPolylines"] if p["layer"] in active_layers and p.get("net")]
     if other:
         issues.append("PCB 含非直线/圆弧图元接口覆盖的信号层折线")
     linked_pad_ids = {p["primitiveId"] for c in components for p in c["pads"]}
@@ -230,7 +230,8 @@ def project_snapshot(response, target):
         require(all(key and count == 1 for key, count in ids.items()), f"Ambiguous PCB {kind} inventory")
     return {"capture": capture, "componentsAvailability": "available", "components": components,
             "outline": outline_polygon(raw["outline"]), "silk": silk_rows, "copperLayers": count or None,
-            "layerInventory": raw["layers"], "canvasOrigin": raw["canvasOrigin"], "nets": sorted(raw["nets"]),
+            "layerInventory": raw["layers"], "stackup": raw.get("stackup"),
+            "canvasOrigin": raw["canvasOrigin"], "nets": sorted(raw["nets"]),
             "standalonePads": standalone, "otherPolylines": raw["otherPolylines"],
             "boardCutouts": [p for p in sorted(raw["fills"], key=lambda p: p["primitiveId"])
                              if p["layer"] == 12 and p["fillMode"] in (0, "SOLID") and not p["net"]],

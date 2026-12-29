@@ -12,6 +12,7 @@ import hashlib
 import json
 import math
 from pathlib import Path
+from stackup import valid_count, stack_info
 
 MIL = 0.0254
 SIDES = {1: "top", 2: "bottom"}
@@ -482,8 +483,13 @@ def project_from_dump(board: dict, constraints: dict | None = None) -> dict:
     board_model = {"outline": outline, "holes": [], "keepouts": native_keepouts(board, origin, blockers, warnings),
                    "two_sided": True}
     layers = board.get("copperLayers")
-    if type(layers) is int and layers in (1, 2, 4, 6, 8):
+    if type(layers) is int and (layers == 1 or valid_count(layers)):
         board_model["layers"] = layers
+        stack = stack_info(board)
+        if stack.get("thicknessMm"):
+            board_model["thickness"] = stack["thicknessMm"]
+        if stack["status"] == "unverified":
+            warnings.append(stack["reason"])
     else:
         warnings.append("叠层数缺测或超出预览支持范围。")
     copper = board.get("copper") or {}

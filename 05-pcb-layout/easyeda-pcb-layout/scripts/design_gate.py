@@ -80,7 +80,7 @@ def template():
             "diff_pairs": "待填：差分对 [{p, n, impedance_ohm, skew_mm}]，没有就写 无",
             "power_nets": "待填：电源网络 [{net, current_ma, width_mm}]",
             "length_groups": "无",
-            "acceptance": {"route_lint_min_score": 80, "drc_zero": True, "human_review": True},
+            "acceptance": {"drc_zero": True, "human_review": True},
         },
         "G5_finish": finish_template(),
         "G6_acceptance": {
@@ -275,15 +275,16 @@ def req_fixed_edges(b, base=None):
 
 def req_stackup_layers(b, base=None):
     st, n = get(b, "G4_routing_plan.stackup"), num(get(b, "G0_requirements.fab.layers"))
-    if isinstance(st, list) and n and len(st) < int(n):
-        return [f"叠层（G4_routing_plan.stackup）只写了 {len(st)} 层，但工艺是 {int(n)} 层板，每层都要写用途"]
+    if isinstance(st, list) and n and (len(st) != n or len({str(r.get("layer", "")).strip()
+            for r in st if isinstance(r, dict)}) != len(st)):
+        return ["叠层清单和实际层数不一致或有重复层"]
     return []
 
 
 def req_min_score(b, base=None):
-    v = num(get(b, "G4_routing_plan.acceptance.route_lint_min_score"))
-    if v is None or v < 75:
-        return ["验收分数（G4_routing_plan.acceptance.route_lint_min_score）：不低于 75"]
+    raw = get(b, "G4_routing_plan.acceptance.route_lint_min_score")
+    if raw is not None and (num(raw) is None or not 0 <= num(raw) <= 100):
+        return ["本项目另行约定的分数应为 0 到 100"]
     return []
 
 
@@ -328,7 +329,7 @@ def req_route_report(b, base=None):
         return ["布线检查报告（G6_acceptance.route_report）：运行 route_lint.py lint 板子 --json route-lint.json，或在扩展里记录"]
     out = []
     score = rep.get("score")
-    need = num(get(b, "G4_routing_plan.acceptance.route_lint_min_score")) or 80
+    need = num(get(b, "G4_routing_plan.acceptance.route_lint_min_score"))
     # Earlier routing-report v1 files carry the full violation list without a p0 total.
     violations = rep.get("violations")
     count = rep.get("p0")
@@ -344,7 +345,7 @@ def req_route_report(b, base=None):
     if (rep.get("kind") != "routing-report" or type(count) is not int or count != 0
             or rep.get("pass") is not True or not isinstance(violations, list)):
         out.append("布线未通过，或缺少可核实的 P0 结果")
-    if num(score) is None or num(score) < need:
+    if need is not None and (num(score) is None or num(score) < need):
         out.append(f"布线得分 {score} 低于验收线 {need:g}")
     return out
 
@@ -930,8 +931,8 @@ def _meaningful(text):
     return isinstance(text, str) and bool(text.strip()) and not is_blank(text.strip().rstrip("。！.!"))
 
 
-def _check_decision(record, prefixes):
-    """Validate linkage. The caller still has to read and interpret the actual reply."""
+def check_decision_link(record, prefixes):
+    """Verify the recorded scope and reference, without interpreting or rewriting a reply."""
     if not isinstance(record, dict) or set(record) != {
             "stage", "basis_sha256", "decision", "source", "quote", "direction"}:
         raise ValueError("请提供阶段、当前方案摘要、用户决定、出处、原话和已对齐的方向")
@@ -942,6 +943,14 @@ def _check_decision(record, prefixes):
         raise ValueError("方向、原话和出处都要具体。委托选项不等于批准方案")
     if not re.fullmatch(r"(?:[A-Za-z][A-Za-z0-9_.+-]*:\S+|msg_[0-9a-zA-Z_-]+|/[^\r\n]+)", record["source"]):
         raise ValueError("请引用真实决定的消息、事项或原件位置")
+    if _basis(stage, prefixes) != record["basis_sha256"]:
+        raise ValueError("方案或依据已变化，请核对受影响的决定")
+
+
+def _check_decision(record, prefixes):
+    """Validate linkage. The caller still has to read and interpret the actual reply."""
+    check_decision_link(record, prefixes)
+    stage = record["stage"]
     # Never combine consent in one clause with a different scope elsewhere.
     # This is a consistency check on a human-reviewed record, not a source of authority.
     reply = re.sub(r"\s+", "", record["quote"]).lower()
@@ -952,6 +961,9 @@ def _check_decision(record, prefixes):
     def accepts(clause):
         if not re.search(scope, clause):
             return False
+        if stage == "route" and re.fullmatch(
+                r"(?:现在|请|就|直接)*(?:可以|开始|继续|进行|可以开始|可以继续)(?:自动|手动|逐段)?(?:布线|走线)(?:吧|了)?", clause):
+            return True
         if re.search(affirmative, clause):
             return True
         if re.search(r"(?:已确认|已认可|已批准|我同意|同意|确认了|approved)$", clause):
@@ -960,8 +972,6 @@ def _check_decision(record, prefixes):
     if (_reply_is_unresolved(reply) or
             not any(accepts(c) for c in re.split(r"[，,。；;！!]", reply))):
         raise ValueError("原话含歧义或未明确接受当版方案。保留草稿，核对原决定")
-    if _basis(stage, prefixes) != record["basis_sha256"]:
-        raise ValueError("方案或依据已变化，请核对受影响的决定")
 
 
 def with_decision(b, decision, base=None):

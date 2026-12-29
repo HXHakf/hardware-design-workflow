@@ -23,6 +23,16 @@ class MetricsTests(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 summarize(dict(self.board, copper=dict(self.board["copper"], lines=[dict(self.line, **{key:value})])))
 
+    def test_inner_track_follows_physical_order(self):
+        ids = [1, 16, 15, 2]
+        self.board.update(copperLayers=4,
+                          layerInventory=[dict(id=x, type="SIGNAL", layerStatus=1) for x in ids],
+                          stackup=dict(layers=[dict(layerId=x, zIndex=i, kind="copper") for i,x in enumerate(ids)]))
+        self.line.update(layer=15)
+        result = summarize(self.board)["A"]
+        self.assertEqual(result["layerIds"], ids)
+        self.assertEqual(result["mm"], [0, 0, 12.7, 12.7])
+
     def test_unsupported_data(self):
         with self.assertRaises(ValueError):
             summarize(self.board, ["missing"])

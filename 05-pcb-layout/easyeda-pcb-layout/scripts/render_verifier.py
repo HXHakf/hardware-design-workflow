@@ -6,6 +6,7 @@ import math
 from hashlib import sha256
 from pathlib import Path
 from verifier_checks import check_copper
+from stackup import valid_count
 
 VERIFIER_TEMPLATE = Path(__file__).resolve().parents[1] / "assets" / "layout-verifier.html"
 
@@ -86,8 +87,8 @@ def validate(p):
                         err(f"board.outline.points[{i}]", "必须是 [x, y]")
         else:
             err("board.outline.type", "必须是 rect、circle 或 polygon")
-        if "layers" in b and b["layers"] not in (1, 2, 4, 6, 8):
-            err("board.layers", "必须是 1、2、4、6 或 8")
+        if "layers" in b and not (type(b["layers"]) is int and (b["layers"] == 1 or valid_count(b["layers"]))):
+            err("board.layers", "需要单层或 2 到 32 的偶数铜层数")
         for k in ("thickness", "track", "space", "via_d"):
             if k in b and not _pos(b[k]):
                 err(f"board.{k}", "必须为正数")

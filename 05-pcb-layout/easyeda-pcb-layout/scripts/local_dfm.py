@@ -510,9 +510,13 @@ def checked_rect(bounds):
 
 def layer_rules(check, copper, pads, layer_rows):
     pours = indexed(copper["pours"], "primitiveId")
-    materialized = {row["pourPrimitiveId"] for row in copper["poured"] if row.get("pourFills")}
+    materialized = {row.get("pourPrimitiveId") for row in copper["poured"] if row.get("pourFills")}
     poured = {p["net"] for ident, p in pours.items() if p["net"] and ident in materialized}
     planes = {r["id"]: set() for r in layer_rows if r["type"] == "PLANE"}
+    for row in copper["poured"]:
+        if row.get("layer") in planes and row.get("net") and row.get("pourFills"):
+            planes[row["layer"]].add(row["net"])
+            poured.add(row["net"])
     for ident, p in pours.items():
         if not p["net"]:
             check.flag("netless-pour", ident, layer=p["layer"])
@@ -545,9 +549,14 @@ def evaluate(board, policy=None):
                 f"Official copper inventory unavailable: {key}")
     require(copper.get("arcsAvailable") is True and board["componentsAvailability"] == "available",
             "Official component or arc inventory unavailable")
-    layer_rows = [r for r in board["layerInventory"] if r["type"] in ("SIGNAL", "PLANE") and r["layerStatus"] in (1, 2)]
+    from stackup import copper_stack, fill_net
+    layer_rows = copper_stack(board)
     layers = {r["id"] for r in layer_rows}
-    require(layers and len(layers) == board["copperLayers"], "Official copper layer inventory differs")
+    require(all(l["layer"] in layers for k in ("lines", "arcs", "pours", "poured")
+                for l in copper[k]), "Official copper layer inventory differs")
+    parents = indexed(copper["pours"], "primitiveId")
+    for row in copper["poured"]:
+        fill_net(board, row, parents)
     parts, vias = board["components"], copper["vias"]
     pads = [Pad(row, part["designator"], xy(row)) for part in parts for row in part["pads"]]
     shapes = [(p, shape) for p in pads if (shape := p.copper()) is not None]

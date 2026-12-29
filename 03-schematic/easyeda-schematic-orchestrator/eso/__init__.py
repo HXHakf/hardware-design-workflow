@@ -1,2 +1,2 @@
 """EasyEDA Schematic Orchestrator: no drawing engine, no network LLM dependency."""
-__version__ = "0.8.0+online.20261227"
+__version__ = "0.8.1+stack.20261229"

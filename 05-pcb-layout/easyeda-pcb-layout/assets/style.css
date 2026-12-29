@@ -307,6 +307,6 @@ button.primary:hover { opacity: 0.88; }
 #inspection-panel p, #native-drc p, #cam-silk p { margin: 5px 0; }
 .inspect-controls { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
 .inspect-controls select { flex: 1; min-width: 0; padding: 4px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel-solid); }
-#drc-finding { flex-basis: 100%; }
+#drc-finding, #copper-layer { flex-basis: 100%; }
 #native-drc a, #cam-silk a { font-size: 12px; }
 #drc-detail { overflow-wrap: anywhere; }
