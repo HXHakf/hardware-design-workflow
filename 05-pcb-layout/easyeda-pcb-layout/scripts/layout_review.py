@@ -112,16 +112,18 @@ def check_routing_reply(decision, evidence, question=None, *, native=False):
             return False  # The question never delegates automatic routing.
     require(not _reply_is_unresolved(reply), "原话有保留条件，请核对实际授权范围")
     version = r"(?:(?:这|该|本|当前|此|这个|你推荐的)(?:一)?(?:版|版本|方案|布局|摆位)(?:的?布局|的?摆位)?)"
+    # '我开始布线' describes the speaker's own action; only assent or delegation takes a first-person subject.
+    consent = r"(?:(?:我|本人)?(?:(?:同意|确认|批准|允许)(?:你来?)?|(?:委托|让)你)|请你?|你(?:来|可以|负责)|可以)"
     action = re.compile(
-        rf"(?:我|本人|现在|请|就|直接)*(?:(?:同意|确认|批准|允许|可以)(?:按(?:照)?)?{version}?|"
-        rf"按(?:照)?{version}|{version}可以|开始|继续)(?:开始|继续|进行)?(?P<auto>自动)?"
-        r"(?:逐段|手动)?(?:布线|走线)(?:吧|了|即可)?|approved(?:this)?(?P<english>auto)?routing")
+        rf"(?:现在|就|直接)*(?:(?:{consent}(?:按(?:照)?)?{version}?|按(?:照)?{version}|{version}可以)"
+        r"(?:现在|直接)?(?:开始|继续|进行)?|开始|继续)(?:(?P<auto>自动)|逐段|手动)?"
+        r"(?:布线|走线)(?:吧|了|即可)?|approved(?:this)?(?P<english>auto)?routing")
     # Match the whole exchange: an unrecognized condition cannot be silently discarded.
     matches = []
     for part in filter(None, re.split(r"[，,。；;！!]", reply)):
         if match := action.fullmatch(part):
             matches.append(match)
-        elif re.fullmatch(r"好(?:的)?|同意布局|布局(?:已确认|可以)|只到内部预检|自动布线另外讨论|"
+        elif re.fullmatch(r"好(?:的)?|可以|(?:同意|确认)(?:这版)?布局|布局(?:已确认|可以)|只到内部预检|自动布线另外讨论|"
                           r"(?:先|暂时|暂)?(?:不允许|不要|禁止|不能|不准|不|别)(?:投板|下单|发布|打样|采购|付款|发印)", part):
             continue
         elif not native and re.fullmatch(r"(?:但)?(?:只限|仅限|限|仅用于|仅做)(?:离线测试|离线预览|离线|预览|仿真)", part):
@@ -129,7 +131,9 @@ def check_routing_reply(decision, evidence, question=None, *, native=False):
         else:
             raise ValueError("有未核实的布线条件或范围，请核对完整原话")
     require(len(matches) == 1, "需明确同意按本版布线。仅选中布局不能作为布线授权")
-    return any(m.group("auto") or m.group("english") for m in matches)
+    automatic = bool(matches[0].group("auto") or matches[0].group("english"))
+    require(not (automatic and "自动布线另外讨论" in reply), "自动布线决定存在矛盾")
+    return automatic
 
 
 def verify_approval(board, path, *, auto=False, native=False):

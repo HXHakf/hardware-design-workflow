@@ -153,6 +153,22 @@ class LayoutReview(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         verify_approval(b, path)
 
+    def test_speaker_and_method_are_part_of_the_permission(self):
+        for q in ("我开始自动布线", "本人现在开始自动布线", "我可以自动布线", "我继续布线", "我按本版布线",
+                  "我可以开始布线", "本人按这个布局布线", "我自己来布线", "我来自动布线", "我现在继续布线",
+                  "同意按这版自动手动布线", "按这版自动逐段布线", "自动布线另外讨论，可以自动布线",
+                  "请自动布线，自动布线另外讨论"):
+            with self.subTest(q=q):
+                with self.assertRaises(ValueError):
+                    self.decision(q)
+                self.assertFalse((self.folder / "layout-approval.json").exists())
+        for q in ("请你按这版自动布线", "我同意你按这版自动布线", "我让你自动布线", "请你自动布线",
+                  "允许你按这版自动布线", "你来自动布线", "本人批准这版自动布线"):
+            with self.subTest(q=q):
+                path = self.decision(q)
+                verify_approval(self.b, path, auto=True)
+                path.unlink()
+
     def test_only_exact_through_via_changes_are_allowed(self):
         b = deepcopy(self.b)
         via = dict(net="SDA", primitiveId="v", x=190, y=150, diameter=24, holeDiameter=12)

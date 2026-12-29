@@ -140,9 +140,13 @@ class FabTests(unittest.TestCase):
             return self.inspect(**{key: artwork.replace(b"%MOMM*%", b"%MOMM*%\n"+fields)})
         self.assertFalse(with_attrs(b"%TF.FileFunction,Copper,L2,Bot*%\n%TF.FilePolarity,Positive*%")["issues"])
         for attr in (b"%TF.FilePolarity,Negative*%", b"%TF.FileFunction,Copper,L31,Inr*%",
-                     b"%TF.FileFunction,Copper,L1,Bot*%", b"%TF.FileFunction,Legend,Bot*%"):
+                     b"%TF.FileFunction,Copper,L1,Bot*%", b"%TF.FileFunction,Legend,Bot*%",
+                     b"G04 #@! TF.FilePolarity,Negative*", b"G04 #@! TF.FileFunction,Copper,L9,Inr*",
+                     b"%TF.FilePolarity,Negative*%\n%TF.FilePolarity,Positive*%",
+                     b"G04 #@! TF.FileFunction,Legend,Bot*\n%TF.FileFunction,Copper,L2,Bot*%"):
             with self.subTest(attr=attr):
                 self.assertTrue(with_attrs(attr)["issues"])
+        self.assertFalse(with_attrs(b"G04 #@! TF.FilePolarity,Positive*\nG04 #@! TF.FileFunction,Copper,L2,Bot*")["issues"])
         extra = artwork.replace(b"M02*", b"X0Y0D02*\nX127000Y0D01*\nM02*")
         self.assertTrue(self.inspect(**{key: extra})["issues"])
 

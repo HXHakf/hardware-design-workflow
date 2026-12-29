@@ -42,6 +42,13 @@ def _parse_artwork(source, ext, inner):
     parsed = GerberFile()
     parser = SectionParser(parsed)
     parser.parse(source)
+    # Include X2 attributes carried in legacy comments. A later declaration must not
+    # erase a contradictory polarity or layer identity already present in the file.
+    parsed.conflicting_attrs = False
+    for key, value in re.findall(r'(?:%|G0?4\s*#@!\s*)TF(\.FilePolarity|\.FileFunction),([^*]*)\*', source):
+        values = tuple(s.strip() for s in value.split(','))
+        if parsed.file_attrs.setdefault(key, values) != values:
+            parsed.conflicting_attrs = True
     parsed.pour_objects = set()
     start = None
     for offset, name, safe in parser.markers:
@@ -355,6 +362,7 @@ def track_check(board, layers):
     for position, (layer_id, ext) in enumerate(zip(order, names), 1):
         artwork = layers[ext]
         attrs = artwork.file_attrs
+        require(not artwork.conflicting_attrs, f'{ext.upper()} X2 声明互相矛盾')
         face = {'gtl': 'Top', 'gbl': 'Bot'}.get(ext, 'Inr')
         require(attrs.get('.FilePolarity', ('Positive',)) == ('Positive',),
                 f'{ext.upper()} 不是已支持的正片铜层')
