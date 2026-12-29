@@ -15,7 +15,7 @@ from design_gate import req_route_report, template
 from engineering_inputs import build_inputs
 from epro_import import import_epro
 from inspection import track_view
-from layout_review import compare, preview_record, verify_approval, record
+from layout_review import compare, preview_record, question_for, verify_approval, record
 import online_copper
 from route_lint import analyze, make_constraints
 from stackup import copper_stack, signal_layers, stack_info
@@ -48,7 +48,8 @@ class LayoutReview(unittest.TestCase):
 
     def test_absent_or_preview_only_decisions_stop_before_open(self):
         for q in ("布局可以，布线再看", "同意布局", "可以开始布线吗？", "等我同意后再布线", "先别布线",
-                  "同意按这版布线，但暂缓", "布局已定，布线还没同意", "只看布局"):
+                  "同意按这版布线，但暂缓", "布局已定，布线还没同意", "只看布局", "同意布局先别自动布线",
+                  "按这版布线，但只能做方案", "确认布局，禁止布线", "同意这版布局等审核完再布线", "可以"):
             with self.subTest(q=q), self.assertRaises(ValueError):
                 self.decision(q)
         with self.assertRaises(ValueError):
@@ -101,6 +102,25 @@ class LayoutReview(unittest.TestCase):
         verify_approval(self.b, path, auto=True)
         with self.assertRaises(ValueError):
             verify_approval(board_with((15, 16, 17, 18)), path, auto=True)
+
+    def test_short_reply_only_matches_one_precise_layout_question(self):
+        a = preview_record(self.b, self.preview.read_bytes())["evidence"]
+        for question in ("这版满意吗？", question_for(dict(layoutId="0"*64)), "可以开始布线或者投板吗？"):
+            with self.assertRaises(ValueError):
+                record(self.folder, self.basis, "fixture:turn", "可以", question)
+        path = record(self.folder, self.basis, "fixture:turn", "可以。", question_for(a))
+        self.assertEqual(json.loads(path.read_bytes())["decision"]["quote"], "可以。")
+        verify_approval(self.b, path)
+        with self.assertRaises(ValueError):
+            verify_approval(self.b, path, auto=True)
+        with self.assertRaises(ValueError):
+            verify_approval(board_with((16, 15)), path)
+
+    def test_manual_approval_does_not_inherit_a_mention_of_automatic_routing(self):
+        path = self.decision("这版可以布线了，自动布线另外讨论")
+        verify_approval(self.b, path)
+        with self.assertRaises(ValueError):
+            verify_approval(self.b, path, auto=True)
 
     def test_only_exact_through_via_changes_are_allowed(self):
         b = deepcopy(self.b)

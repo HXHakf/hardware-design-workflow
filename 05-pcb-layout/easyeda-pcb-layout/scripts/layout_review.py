@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 
 from board_model import fingerprint
-from design_gate import _basis, _check_decision
+from design_gate import _basis, _reply_is_unresolved, check_decision_link
 from desktop_online import read_json, require
 from stackup import copper_stack, stack_info
 
@@ -89,6 +89,34 @@ def preview_record(board, html_bytes):
                 basis=_basis("route", evidence), refs=len(layout["parts"]))
 
 
+def question_for(evidence):
+    """Short answers are meaningful only in reply to this single, version-specific question."""
+    return f"是否同意按布局 {evidence['layoutId'][:10]} 开始布线？"
+
+
+def check_routing_reply(decision, evidence, question=None):
+    """The host checks the real exchange. Only an affirmative routing clause grants that scope."""
+    check_decision_link(decision, evidence)
+    require(decision["stage"] == "route", "只认本版布线决定")
+    reply = re.sub(r"\s+", "", decision["quote"]).lower().rstrip("。.!！")
+    if question is not None:
+        require(question == question_for(evidence), "简答没有对应当前布局的原始布线问题")
+        if reply in ("可以", "好", "好的", "是", "是的", "同意", "确认", "批准", "没问题", "yes", "ok"):
+            return False  # The question never delegates automatic routing.
+    require(not _reply_is_unresolved(reply) and not re.search(
+        r"先别|禁止|不得|不要|不准|不能|不许|不可|暂缓|先看|等我|稍等|再议|以后|[只仅](?:能|可|要)?(?:做|出|看)?(?:方案|预览|草稿)|"
+        r"unless|except|do.?not|only.?preview", re.sub(r"(?:不要|不准|禁止|不能)(?:投板|下单|打样|付款|采购|发布)", "", reply)),
+        "原话有保留条件，请核对实际授权范围")
+    version = r"(?:(?:这|该|本|当前|此|这个|你推荐的)(?:一)?(?:版|版本|方案|布局|摆位)(?:的?布局|的?摆位)?)"
+    action = re.compile(
+        rf"(?:我|本人|现在|请|就|直接)*(?:(?:同意|确认|批准|允许|可以)(?:按(?:照)?)?{version}?|"
+        rf"按(?:照)?{version}|{version}可以|开始|继续)(?:开始|继续|进行)?(?P<auto>自动)?"
+        r"(?:逐段|手动)?(?:布线|走线)(?:吧|了|即可)?|approved(?:this)?(?P<english>auto)?routing")
+    matches = [m for part in re.split(r"[，,。；;！!]", reply) if (m := action.fullmatch(part))]
+    require(matches, "未明确同意按本版布线。仅选中布局不能作为布线授权")
+    return any(m.group("auto") or m.group("english") for m in matches)
+
+
 def verify_approval(board, path, *, auto=False, native=False):
     require(path, "需先展示本版布局，由用户明确同意布线后传入 --layout-approval")
     path = Path(path)
@@ -103,19 +131,18 @@ def verify_approval(board, path, *, auto=False, native=False):
             "布局、板框、工程目标、焊盘、叠层或预览已改变，重新展示变更后再布线")
     decision = record["decision"]
     require(isinstance(decision, dict) and decision.get("stage") == "route", "只认本版布线决定")
-    _check_decision(decision, expected["evidence"])
+    automatic = check_routing_reply(decision, expected["evidence"], record.get("question"))
     if native:
         require(not decision["source"].lower().startswith(("test:", "fixture:", "rehearsal:"))
                 and not re.search(r"离线测试|只试|只做预览|模拟|演练|不写|不改|不落图|仅.*方案|offline.only",
                                   decision["quote"], re.I), "演练或限预览的决定不授权写板")
     if auto:
-        require(re.search(r"自动(?:布线|走线|求解)|auto.?rout", decision["quote"], re.I),
-                "逐段布线许可不包含自动求解")
+        require(automatic, "逐段布线许可不包含自动求解")
     return dict(basis=expected["basis"], source=decision["source"],
                 decisionSha256=fingerprint(record))
 
 
-def record(directory, basis, source, quote):
+def record(directory, basis, source, quote, question=None):
     review = read_json((directory / "layout-review.json").read_bytes())
     require(review.get("status") == "awaiting-review" and basis == review["basis"], "请核对展示过的版本")
     proof = review["evidence"]
@@ -123,10 +150,11 @@ def record(directory, basis, source, quote):
             "布局预览已变更")
     decision = dict(stage="route", basis_sha256=basis, decision="accepted-current-plan",
                     direction="按已审摆位布线", source=source, quote=quote)
-    _check_decision(decision, proof)
+    check_routing_reply(decision, proof, question)
     path = directory / "layout-approval.json"
     with path.open("x", encoding="utf-8") as f:
-        json.dump(dict(format="pcb-layout-decision-v1", decision=decision), f, ensure_ascii=False, indent=2)
+        json.dump(dict(format="pcb-layout-decision-v1", decision=decision, question=question),
+                  f, ensure_ascii=False, indent=2)
         f.write("\n")
     return path
 
@@ -139,6 +167,7 @@ def main():
     diff.add_argument("after", type=Path)
     entry = sub.add_parser("record", help="只登记已核实的用户原话。此命令不能授权。")
     entry.add_argument("--preview", type=Path, required=True)
+    entry.add_argument("--question", help="仅在本人简答时传入已实际展示且包含本版标识的布线原问题")
     for name in ("basis", "source", "quote"):
         entry.add_argument("--" + name, required=True)
     args = parser.parse_args()
@@ -147,7 +176,7 @@ def main():
             print(json.dumps(compare(read_json(args.before.read_bytes()), read_json(args.after.read_bytes())),
                              ensure_ascii=False, indent=2))
         else:
-            print(record(args.preview, args.basis, args.source, args.quote))
+            print(record(args.preview, args.basis, args.source, args.quote, args.question))
     except (KeyError, TypeError, ValueError, AttributeError, OSError) as exc:
         parser.exit(1, f"无法登记或比较布局：{exc}\n")
 

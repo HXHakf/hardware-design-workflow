@@ -44,6 +44,8 @@ python3 scripts/preview.py --board "$RUN/board.json" --out "$RUN/review"
 python3 scripts/layout_review.py record --preview "$RUN/review" --basis "$BASIS" --source "$SOURCE" --quote "$QUOTE"
 ```
 
+如果用户简答“可以”，须确实是在答预览命令给出的单一布线问题。此时加 `--question "$QUESTION"` 传入带该版标识的实际原问题，保留用户原话。简答不包含自动布线许可。
+
 同版分批复用决定，每批用新快照。板框、孔位、摆位、封装、焊盘网络、禁布区或叠层变化后只展示受影响的差异，再确认。仅改丝印或分批加线不重复审布局。可用 `layout_review.py diff 旧快照 新快照` 查全板变更。
 
 ## 按已审布局布线

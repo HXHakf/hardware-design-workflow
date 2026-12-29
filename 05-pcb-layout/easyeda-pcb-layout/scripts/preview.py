@@ -10,7 +10,7 @@ import schematic_parity
 from inspection import drc_view, track_view
 from placement_copper import browser_projection
 from render_planner import render
-from layout_review import preview_record, verify_approval
+from layout_review import preview_record, question_for, verify_approval
 
 
 def make_preview(board_path, constraints_path, destination, native_3d=None, routes=None, drc_run=None, fab_run=None,
@@ -112,7 +112,11 @@ def main():
             if review["status"] != "pass":
                 parser.exit(1)
         else:
-            print("布局待审。若要布线，先展示实际摆位并核对用户决定。见 layout-review.json。")
+            record = read_json((args.out / "layout-review.json").read_bytes())
+            if record["status"] == "awaiting-review":
+                print("布局待审。先展示实际摆位。布线确认问题可用「" + question_for(record["evidence"]) + "」")
+            else:
+                print("只读预览，缺少可核实的布局依据。见 layout-review.json。")
     except (KeyError, ValueError, TypeError, AttributeError, OSError) as error:
         parser.exit(1, f"预览生成失败：{error}\n")
     except ModuleNotFoundError as error:

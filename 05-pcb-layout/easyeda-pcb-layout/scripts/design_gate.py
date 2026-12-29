@@ -931,8 +931,8 @@ def _meaningful(text):
     return isinstance(text, str) and bool(text.strip()) and not is_blank(text.strip().rstrip("。！.!"))
 
 
-def _check_decision(record, prefixes):
-    """Validate linkage. The caller still has to read and interpret the actual reply."""
+def check_decision_link(record, prefixes):
+    """Verify the recorded scope and reference, without interpreting or rewriting a reply."""
     if not isinstance(record, dict) or set(record) != {
             "stage", "basis_sha256", "decision", "source", "quote", "direction"}:
         raise ValueError("请提供阶段、当前方案摘要、用户决定、出处、原话和已对齐的方向")
@@ -943,6 +943,14 @@ def _check_decision(record, prefixes):
         raise ValueError("方向、原话和出处都要具体。委托选项不等于批准方案")
     if not re.fullmatch(r"(?:[A-Za-z][A-Za-z0-9_.+-]*:\S+|msg_[0-9a-zA-Z_-]+|/[^\r\n]+)", record["source"]):
         raise ValueError("请引用真实决定的消息、事项或原件位置")
+    if _basis(stage, prefixes) != record["basis_sha256"]:
+        raise ValueError("方案或依据已变化，请核对受影响的决定")
+
+
+def _check_decision(record, prefixes):
+    """Validate linkage. The caller still has to read and interpret the actual reply."""
+    check_decision_link(record, prefixes)
+    stage = record["stage"]
     # Never combine consent in one clause with a different scope elsewhere.
     # This is a consistency check on a human-reviewed record, not a source of authority.
     reply = re.sub(r"\s+", "", record["quote"]).lower()
@@ -964,8 +972,6 @@ def _check_decision(record, prefixes):
     if (_reply_is_unresolved(reply) or
             not any(accepts(c) for c in re.split(r"[，,。；;！!]", reply))):
         raise ValueError("原话含歧义或未明确接受当版方案。保留草稿，核对原决定")
-    if _basis(stage, prefixes) != record["basis_sha256"]:
-        raise ValueError("方案或依据已变化，请核对受影响的决定")
 
 
 def with_decision(b, decision, base=None):
